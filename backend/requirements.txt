@@ -27,4 +27,4 @@ mcp==1.27.2
 # Lightweight LangGraph state-graph orchestration for Lumi, Advisor Atlas, and
 # Scholarship Deep Hunt (SCHOLARDOCX-0260). Intentionally excludes heavy
 # `langchain` / `langchain-community` packages to fit Render's 512 MB free tier.
-langgraph>=0.3.0,<1.0
+langgraph>=1.0.0,<2.0

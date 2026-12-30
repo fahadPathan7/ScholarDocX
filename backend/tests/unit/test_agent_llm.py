@@ -143,3 +143,32 @@ async def test_agent_llm_analyze_image_supports_gemini_and_charges(monkeypatch):
         output_tokens=30,
         source="advisor_atlas_vision",
     )
+
+
+def test_candidate_models_bypasses_inactive_check_when_enforce_model_active_is_false():
+    from app.auth.limits import UsageLimitExceeded
+    from app.services.ai import AiService
+
+    fake_session = MagicMock()
+    fake_session.execute.return_value.fetchone.return_value = (False,)
+    ai = AiService(_settings(glm_api_key="glm-key"), user={"id": "u1"}, session=fake_session)
+
+    # User-selected chat still enforces is_active=True
+    with pytest.raises(UsageLimitExceeded):
+        ai._candidate_models("glm:GLM-5.3", enforce_model_active=True)
+
+    # Internal abstracted features (Advisor Atlas, Research Expert) bypass it
+    candidates = ai._candidate_models("glm:GLM-5.3", enforce_model_active=False)
+    assert candidates == [{"provider": "glm", "model": "GLM-5.3"}]
+
+
+@pytest.mark.asyncio
+async def test_agent_llm_complete_passes_enforce_model_active_false():
+    ai_service = MagicMock()
+    ai_service.settings = _settings(glm_api_key="glm-key")
+    ai_service.chat = AsyncMock(return_value={"mode": "glm-GLM-5.3", "answer": "{}"})
+
+    client = AgentLLMClient(ai_service, default_model="glm:GLM-5.3")
+    await client.complete("hello", system_prompt="sys")
+
+    assert ai_service.chat.await_args.kwargs["enforce_model_active"] is False

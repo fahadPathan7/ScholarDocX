@@ -208,12 +208,9 @@ async def create_run(
             ),
         )
 
-    from app.api.routes import verify_model_permission
-    from app.services.agent_llm import format_model_spec, resolve_advisor_atlas_model
-
-    atlas_provider, atlas_model = resolve_advisor_atlas_model(settings)
-    verify_model_permission(format_model_spec(atlas_provider, atlas_model), user, store.db)
-
+    # Advisor Atlas uses an internal abstracted model (AgentLLMClient); access
+    # is governed strictly by the `can_use_advisor_atlas` role gate and credit
+    # balance above, not per-provider chat model restrictions.
     run = service.repository.create_run(
         str(user["id"]),
         payload.model_dump(),

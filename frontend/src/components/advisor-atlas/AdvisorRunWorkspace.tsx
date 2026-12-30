@@ -20,7 +20,7 @@ const STAGE_LABELS: Record<string, string> = {
   profiles: "Preparing professor dossier",
   searching: "Searching public web sources",
   crawling: "Reading official & lab pages",
-  analyzing: "Analyzing research fit & funding",
+  analyzing: "Extracting research, funding & lab details",
   synthesizing: "Synthesizing structured dossier",
   publications: "Verifying facts & publications",
   matching: "Scoring advisor candidates",
@@ -30,7 +30,7 @@ const STAGE_LABELS: Record<string, string> = {
 const PROFESSOR_STEPS = [
   { key: "searching", label: "Search sources", order: 1 },
   { key: "crawling", label: "Read pages", order: 2 },
-  { key: "analyzing", label: "Analyze fit", order: 3 },
+  { key: "analyzing", label: "Extract details", order: 3 },
   { key: "synthesizing", label: "Synthesize", order: 4 },
   { key: "publications", label: "Verify & publish", order: 5 },
 ] as const;

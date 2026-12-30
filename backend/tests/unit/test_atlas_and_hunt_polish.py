@@ -220,3 +220,9 @@ async def test_agent_llm_complete_falls_back_across_providers_on_error():
     assert len(calls) == 2
     assert calls[0].startswith("glm:")
     assert calls[1].startswith("groq:")
+
+    # Second call on the same AiService skips GLM immediately (failover memory)
+    resp2 = await client.complete("test2", system_prompt="sys")
+    assert resp2["mode"] == "groq-ok"
+    assert len(calls) == 3
+    assert calls[2].startswith("groq:")

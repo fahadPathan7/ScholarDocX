@@ -240,7 +240,7 @@ function RecruitmentOutlook({ value }: { value: Record<string, any> | undefined 
   );
 }
 
-function ResearchInterests({ value, matched }: { value: Record<string, any> | undefined; matched: string[] }) {
+function ResearchInterests({ value }: { value: Record<string, any> | undefined }) {
   const groups = [
     ["Themes", stringList(value?.themes)],
     ["Methods", stringList(value?.methods)],
@@ -252,14 +252,23 @@ function ResearchInterests({ value, matched }: { value: Record<string, any> | un
       {groups.map(([label, items]) => items.length > 0 && (
         <div key={label}><strong>{label}</strong><div className="atlas-chip-row">{items.map((item) => <span key={item}>{item}</span>)}</div></div>
       ))}
-      <div><strong>Your matched interests</strong><div className="atlas-chip-row matched">{matched.length ? matched.map((item) => <span key={item}>{item}</span>) : <span className="empty">No defensible match verified</span>}</div></div>
     </div>
   );
 }
 
+function normalizeProfileUrlKey(url: string) {
+  try {
+    const parsed = new URL(url);
+    const path = parsed.pathname.replace(/\/+$/, "").replace(/^\/(?:en|sv|fi|de|fr|es|it|nl)\//i, "/").toLowerCase();
+    return `${parsed.hostname.replace(/^www\./i, "").toLowerCase()}${path}`;
+  } catch {
+    return url.trim().toLowerCase().replace(/\/+$/, "");
+  }
+}
+
 function ProfileCollection({ candidate }: { candidate: AdvisorCandidateDetail }) {
   const profiles = candidate.intelligence?.academic_profiles || {};
-  const links = [
+  const rawLinks = [
     ["Official profile", candidate.official_profile_url || profiles.official_profile_url, Globe2],
     ["Personal website", candidate.personal_url || profiles.personal_url, Globe2],
     ["LinkedIn", candidate.linkedin_url || profiles.linkedin_url, Linkedin],
@@ -270,8 +279,24 @@ function ProfileCollection({ candidate }: { candidate: AdvisorCandidateDetail })
     ["GitHub", profiles.github_url, Github],
     ["Lab website", candidate.lab_url, UsersRound],
   ].filter((item) => Boolean(item[1])) as Array<[string, string, typeof Globe2]>;
+
+  const seenUrls = new Set<string>();
+  const links = rawLinks.filter(([, url]) => {
+    const key = normalizeProfileUrlKey(url);
+    if (seenUrls.has(key)) return false;
+    seenUrls.add(key);
+    return true;
+  });
+
   const otherProfiles = Array.isArray(profiles.other_profiles)
-    ? profiles.other_profiles.filter((item: any) => /^https?:\/\//i.test(String(item?.url || "")))
+    ? profiles.other_profiles.filter((item: any) => {
+        const url = String(item?.url || "");
+        if (!/^https?:\/\//i.test(url)) return false;
+        const key = normalizeProfileUrlKey(url);
+        if (seenUrls.has(key)) return false;
+        seenUrls.add(key);
+        return true;
+      })
     : [];
   return (
     <div className="atlas-profile-grid">
@@ -651,7 +676,7 @@ export function AdvisorDossierDrawer({
             <section className="atlas-dossier-section atlas-research-section" id="dossier-overview">
               <h3><FileSearch size={18} /> 1. Research focus & direction</h3>
               <p className="atlas-section-kicker">Core research themes, methods, and areas of inquiry</p>
-              <ResearchInterests value={candidate.intelligence?.research_interests} matched={[]} />
+              <ResearchInterests value={candidate.intelligence?.research_interests} />
             </section>
 
             <div className="atlas-profile-intelligence-grid">
@@ -754,30 +779,6 @@ export function AdvisorDossierDrawer({
                 {Object.entries(candidate.coverage || {}).map(([area, status]) => (
                   <div key={area}><span>{area}</span><strong className={`coverage-${status.toLowerCase()}`}>{status}</strong></div>
                 ))}
-              </div>
-            </section>
-
-            <section className="atlas-dossier-section atlas-dossier-landscape">
-              <div className="atlas-section-heading">
-                <div>
-                  <span className="atlas-eyebrow">Research landscape</span>
-                  <h3>Lab, trajectory and application fit</h3>
-                </div>
-                <Route size={21} />
-              </div>
-              <div className="atlas-dossier-fit-grid">
-                <article className="atlas-dossier-subcard">
-                  <h4><UsersRound size={17} /> Lab environment</h4>
-                  <ValueBlock value={candidate.dossier?.lab_environment} />
-                </article>
-                <article className="atlas-dossier-subcard">
-                  <h4><Route size={17} /> Research trajectory</h4>
-                  <ValueBlock value={withoutKey(candidate.dossier?.trajectory, "opportunity_outlook")} />
-                </article>
-                <article className="atlas-dossier-subcard">
-                  <h4><Target size={17} /> Application fit</h4>
-                  <ValueBlock value={candidate.dossier?.application_fit} />
-                </article>
               </div>
             </section>
 

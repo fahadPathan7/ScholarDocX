@@ -396,7 +396,7 @@ class AdvisorAtlasService:
         profile = dict(run.get("research_profile", {}))
         profile["degree_target"] = run.get("degree_target")
         profile["intake_term"] = run.get("intake_term")
-        _report_step("analyzing", "Analyzing research focus, funding, and recruiting signals", 3)
+        _report_step("analyzing", "Extracting research focus, funding, and lab details", 3)
         specialist_context = (
             await analyze_professor_specialists(
                 self.ai_service,
@@ -892,15 +892,22 @@ class AdvisorAtlasService:
             )
         research = verified.get("research_interests") or {}
         if research.get("summary") or research.get("themes"):
-            intelligence["research_interests"] = self._merge_fact_section(
-                intelligence.get("research_interests"),
-                research,
-                list_keys=("themes", "methods", "applications"),
-                text_keys=("summary",),
-            )
-            merged_research = intelligence["research_interests"]
-            candidate["research_summary"] = merged_research.get("summary") or (
-                "Verified research areas: " + ", ".join(merged_research.get("themes", [])) + "."
+            existing_research = intelligence.get("research_interests")
+            if not isinstance(existing_research, dict):
+                existing_research = {}
+            # Preserve clean AI-synthesized summary and themes when present;
+            # only fall back to deterministic regex-extracted text/themes when
+            # the AI did not supply them (prevents raw scraped RIS/Pure dumps
+            # from overwriting a concise AI summary).
+            ai_summary = str(existing_research.get("summary") or "").strip()
+            ai_themes = [t for t in (existing_research.get("themes") or []) if str(t).strip()]
+            if not ai_summary and research.get("summary"):
+                existing_research["summary"] = research["summary"]
+            if not ai_themes and research.get("themes"):
+                existing_research["themes"] = research["themes"]
+            intelligence["research_interests"] = existing_research
+            candidate["research_summary"] = existing_research.get("summary") or (
+                "Verified research areas: " + ", ".join(existing_research.get("themes", [])) + "."
             )
         recent_activity = verified.get("recent_activity") or {}
         if recent_activity.get("items"):

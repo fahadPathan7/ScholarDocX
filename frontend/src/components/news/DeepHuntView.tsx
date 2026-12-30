@@ -182,6 +182,10 @@ export function DeepHuntView({ onToast, canUseDeepHunt, onUpgrade, refreshTrigge
       setRuns((prev) => [created, ...prev].slice(0, 10));
       setActiveRun(created);
       setGoal("");
+      setDegreeLevel("");
+      setDestinationsText("");
+      setIntakeTerm("");
+      setFieldOfStudy("");
       onToast("Search started.");
     } catch (error: any) {
       onToast(error?.message || "Failed to start search.");

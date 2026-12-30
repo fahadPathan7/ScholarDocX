@@ -115,7 +115,7 @@ export function AdvisorAtlasSearchForm({ submitting, onSubmit }: Props) {
               required
               value={form.professorName}
               onChange={(e) => update("professorName", e.target.value)}
-              placeholder="e.g. Sebastien Lafond"
+              placeholder="e.g. Dr. Elena Vance"
             />
           </label>
         )}
@@ -126,7 +126,7 @@ export function AdvisorAtlasSearchForm({ submitting, onSubmit }: Props) {
             required
             value={form.universityName}
             onChange={(e) => update("universityName", e.target.value)}
-            placeholder="e.g. Åbo Akademi University"
+            placeholder="e.g. Northbridge University"
           />
         </label>
         <label>
@@ -136,7 +136,7 @@ export function AdvisorAtlasSearchForm({ submitting, onSubmit }: Props) {
             required
             value={form.department}
             onChange={(e) => update("department", e.target.value)}
-            placeholder="e.g. Computer Science"
+            placeholder="e.g. Data Science"
           />
         </label>
         <label>

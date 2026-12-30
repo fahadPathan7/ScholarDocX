@@ -337,8 +337,13 @@ def discover_profile_links(
         path = re.sub(r"^/(?:en|sv|fi|de|fr|es|it|nl)/", "/", path)
         return f"{parsed.netloc.lower().removeprefix('www.')}{path}"
 
-    _NEWS_PATH_RE = re.compile(
-        r"/(?:news|press|nyheter|aktuellt|articles?|blog|events?|stories|announcements?)/",
+    _NON_PROFILE_PATH_RE = re.compile(
+        r"/(?:news|press|nyheter|aktuellt|articles?|blog|events?|stories|announcements?|"
+        r"organisations?|organizations?|org|units?|departments?|publications?|projects?|search|login|register)/",
+        re.IGNORECASE,
+    )
+    _NON_PROFILE_END_RE = re.compile(
+        r"/(?:organisations?|organizations?|publications?|projects?|news|press)$",
         re.IGNORECASE,
     )
 
@@ -351,28 +356,34 @@ def discover_profile_links(
         if any(blocked in host for blocked in PROFILE_BLOCKED_HOSTS):
             continue
         dedup_key = _profile_dedup_key(url)
+        is_linked = bool(item.get("parent_url"))
         matched_field = _profile_field(url, label)
         if matched_field and not profiles.get(matched_field):
-            profiles[matched_field] = url
-            seen.add(dedup_key)
+            if _profile_belongs_to_candidate(matched_field, url, label, candidate_name, is_linked):
+                profiles[matched_field] = url
+                seen.add(dedup_key)
         elif _is_personal_profile(item, candidate_name) and not profiles.get("personal_url") and dedup_key not in seen:
-            profiles["personal_url"] = url
-            seen.add(dedup_key)
+            if not _NON_PROFILE_PATH_RE.search(url) and not _NON_PROFILE_END_RE.search(urlparse(url).path.rstrip("/")):
+                profiles["personal_url"] = url
+                seen.add(dedup_key)
         elif (
-            not item.get("parent_url")
+            not is_linked
             and item.get("source_kind") in {"identity", "profiles", "official_profile"}
-            and not _NEWS_PATH_RE.search(url)
+            and not _NON_PROFILE_PATH_RE.search(url)
+            and not _NON_PROFILE_END_RE.search(urlparse(url).path.rstrip("/"))
         ):
             if dedup_key not in seen:
+                raw_label = str(item.get("label") or "").strip()
+                clean_label = host if not raw_label or raw_label.startswith(("http://", "https://")) else raw_label
                 profiles["other_profiles"].append(
                     {
-                        "label": item.get("label") or host,
+                        "label": clean_label,
                         "url": url,
                         "type": "official" if host.endswith(".edu") or ".edu." in host else "web",
                     }
                 )
                 seen.add(dedup_key)
-    profiles["other_profiles"] = profiles["other_profiles"][:5]
+    profiles["other_profiles"] = profiles["other_profiles"][:4]
     return profiles
 
 
@@ -695,6 +706,74 @@ def _identity_window_score(text: str, first_name: str, surname: str) -> int:
     )
 
 
+_GITHUB_RESERVED_PATHS = frozenset({
+    "about", "features", "login", "signup", "join", "pricing", "enterprise",
+    "topics", "explore", "marketplace", "sponsors", "orgs", "settings",
+    "security", "contact", "collections", "events", "trending", "site",
+    "customer-stories", "solutions", "team", "readme", "new", "search",
+})
+_ORCID_PATH_RE = re.compile(r"^/\d{4}-\d{4}-\d{4}-\d{3}[\dX]$", re.IGNORECASE)
+
+
+def _profile_belongs_to_candidate(
+    field: str,
+    url: str,
+    label: str,
+    candidate_name: str,
+    is_linked: bool,
+) -> bool:
+    """Verify a platform profile URL actually belongs to `candidate_name`.
+
+    Prevents university footer links (github.com/features, orcid.org/signin,
+    linkedin.com/school/...) and co-author ORCID/Scholar links in publication
+    lists from being misattributed to the professor.
+    """
+    first_name, surname = _name_parts(candidate_name)
+    parsed = urlparse(canonicalize_url(url))
+    path = parsed.path.rstrip("/")
+    path_lower = path.lower()
+    label_lower = (label or "").lower()
+
+    if field == "linkedin_url":
+        if "/in/" not in path_lower:
+            return False
+        slug = path_lower.split("/in/", 1)[1].split("/", 1)[0]
+        return bool(surname and (surname in slug or surname in label_lower))
+
+    if field == "github_url":
+        handle = path.strip("/").lower()
+        if not handle or "/" in handle or handle in _GITHUB_RESERVED_PATHS:
+            return False
+        return bool(
+            (surname and (surname in handle or surname in label_lower))
+            or (first_name and len(first_name) >= 4 and first_name in handle)
+        )
+
+    if field == "google_scholar_url":
+        if "user=" not in parsed.query.lower():
+            return False
+        if is_linked:
+            return bool(surname and surname in label_lower)
+        return True
+
+    if field == "orcid_url":
+        if not _ORCID_PATH_RE.match(path):
+            return False
+        # Linked ORCIDs inside publication lists almost always belong to co-authors
+        # unless the anchor text itself names the professor.
+        if is_linked:
+            return bool(surname and surname in label_lower)
+        return True
+
+    if field in {"semantic_scholar_url", "researchgate_url"}:
+        return bool(surname and (surname in path_lower or surname in label_lower))
+
+    if field == "personal_url":
+        return not is_linked or bool(surname and (surname in path_lower or surname in label_lower))
+
+    return True
+
+
 def _profile_field(url: str, label: str) -> str | None:
     normalized_url = canonicalize_url(url)
     parsed = urlparse(normalized_url)
@@ -703,13 +782,13 @@ def _profile_field(url: str, label: str) -> str | None:
         return "linkedin_url"
     if "scholar.google." in host and "user=" in parsed.query:
         return "google_scholar_url"
-    if "orcid.org" in host:
+    if "orcid.org" in host and _ORCID_PATH_RE.match(parsed.path.rstrip("/")):
         return "orcid_url"
     if "semanticscholar.org" in host and "/author/" in parsed.path:
         return "semantic_scholar_url"
     if "researchgate.net" in host and "/profile/" in parsed.path:
         return "researchgate_url"
-    if "github.com" in host and len(parsed.path.strip("/").split("/")) == 1:
+    if "github.com" in host and len(parsed.path.strip("/").split("/")) == 1 and parsed.path.strip("/").lower() not in _GITHUB_RESERVED_PATHS:
         return "github_url"
     if "homepage" in label or "personal" in label:
         return "personal_url"

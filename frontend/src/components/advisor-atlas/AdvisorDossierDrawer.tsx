@@ -625,103 +625,53 @@ export function AdvisorDossierDrawer({
 
             <section className="atlas-decision-snapshot">
               <div>
-                <span>Research alignment</span>
-                <strong>{candidate.intelligence?.matching_method === "not_requested" ? "Not scored" : `${candidate.match_score}%`}</strong>
+                <span>Advising eligibility</span>
+                <strong>
+                  {candidate.intelligence?.advising_eligibility?.can_supervise === false
+                    ? "Supervision restricted"
+                    : "Eligible to supervise"}
+                </strong>
                 <small>
-                  {candidate.intelligence?.matching_method === "not_requested"
-                    ? "Add your research interests to compare alignment."
-                    : "How closely your interests match the professor's verified research."}
+                  {candidate.intelligence?.advising_eligibility?.reason
+                    || "Academic rank is eligible to supervise graduate research."}
                 </small>
-              </div>
-              <div>
-                <span>Source confidence</span>
-                <strong>{candidate.evidence_confidence}%</strong>
-                <small>Strength and coverage of public evidence supporting this profile.</small>
-              </div>
-              <div>
-                <span>Decision lane</span>
-                <strong>{candidate.decision_lane}</strong>
-                <small>Advisor Atlas recommendation category based on available evidence.</small>
               </div>
               <div>
                 <span>Current recruitment</span>
                 <strong>{humanize(candidate.recruitment_state)}</strong>
-                <small>Verified present-day PhD recruitment status, not future likelihood.</small>
+                <small>Verified present-day recruitment status from public pages.</small>
+              </div>
+              <div>
+                <span>Source confidence</span>
+                <strong>{candidate.evidence_confidence}%</strong>
+                <small>Strength and breadth of public evidence supporting this profile.</small>
               </div>
             </section>
 
-            <div className="atlas-dossier-overview-grid" id="dossier-overview">
-              <section className="atlas-dossier-section">
-                <h3><ClipboardCheck size={18} /> Decision snapshot</h3>
-                <DecisionSnapshot value={candidate.dossier?.decision_snapshot} />
-              </section>
-
-              <section className="atlas-dossier-section atlas-dossier-feature">
-                <h3><Radar size={18} /> Recruitment outlook</h3>
-                <p className="atlas-section-kicker">Evidence forecast for the next three semesters</p>
-                <RecruitmentOutlook value={candidate.intelligence?.opportunity_outlook} />
-              </section>
-            </div>
-
-            <section className="atlas-dossier-section">
-              <h3><Globe2 size={18} /> Professor profiles</h3>
-              <p className="atlas-section-kicker">Verified professional, scholarly, and laboratory destinations</p>
-              <ProfileCollection candidate={candidate} />
-            </section>
-
-            <section className="atlas-dossier-section atlas-research-section">
-              <h3><FileSearch size={18} /> Research interests and fit</h3>
-              <ResearchInterests value={candidate.intelligence?.research_interests} matched={candidate.intelligence?.matched_interests || []} />
+            <section className="atlas-dossier-section atlas-research-section" id="dossier-overview">
+              <h3><FileSearch size={18} /> 1. Research focus & direction</h3>
+              <p className="atlas-section-kicker">Core research themes, methods, and areas of inquiry</p>
+              <ResearchInterests value={candidate.intelligence?.research_interests} matched={[]} />
             </section>
 
             <div className="atlas-profile-intelligence-grid">
               <section className="atlas-dossier-section atlas-background-section">
-                <h3><GraduationCap size={18} /> Background</h3>
+                <h3><GraduationCap size={18} /> 2. Background & career</h3>
                 <BackgroundOverview value={candidate.intelligence?.background} />
               </section>
               <section className="atlas-dossier-section atlas-funding-section">
-                <h3><CircleDollarSign size={18} /> Funding intelligence</h3>
+                <h3><CircleDollarSign size={18} /> 3. Funding & grants</h3>
                 <FundingIntelligence value={candidate.intelligence?.funding} />
               </section>
               <section className="atlas-dossier-section atlas-lab-section">
-                <h3><UsersRound size={18} /> Lab and PhD members</h3>
+                <h3><UsersRound size={18} /> 4. Lab & students</h3>
                 <LabMembers value={candidate.intelligence?.lab_members} />
               </section>
             </div>
 
-            <section className="atlas-dossier-section atlas-contact-section">
-              <h3><Mail size={18} /> Contact and application path</h3>
-              <ContactPath value={candidate.intelligence?.contact} />
-            </section>
-
-            <section className="atlas-dossier-section">
-              <h3><Network size={18} /> Collaborations and recent activity</h3>
-              <CollaborationActivity
-                collaborations={candidate.intelligence?.collaborations}
-                recentActivity={candidate.intelligence?.recent_activity}
-              />
-            </section>
-
-            <section className="atlas-dossier-section">
-              <h3><Target size={18} /> Research fit bridge</h3>
-              <div className="atlas-two-column">
-                <ValueBlock value={candidate.dossier?.research_bridge} />
-                <ValueBlock value={candidate.dossier?.method_bridge} />
-              </div>
-            </section>
-
-            <section className="atlas-dossier-section">
-              <h3><ShieldCheck size={18} /> Evidence coverage</h3>
-              <div className="atlas-coverage-grid">
-                {Object.entries(candidate.coverage || {}).map(([area, status]) => (
-                  <div key={area}><span>{area}</span><strong className={`coverage-${status.toLowerCase()}`}>{status}</strong></div>
-                ))}
-              </div>
-            </section>
-
             <section className="atlas-dossier-section">
               <div className="atlas-section-heading">
-                <div><span className="atlas-eyebrow">Scholarly record</span><h3><BookOpenCheck size={18} /> Latest publications</h3></div>
+                <div><span className="atlas-eyebrow">Scholarly record</span><h3><BookOpenCheck size={18} /> 5. Recent publications</h3></div>
                 <small>
                   {candidate.publications.length
                     ? `${candidate.publications.length} verified ${candidate.publications.length === 1 ? "work" : "works"}`
@@ -764,16 +714,47 @@ export function AdvisorDossierDrawer({
                   </div>
                 </article>
               )) : (
-                // "Nothing was found" and "nothing was looked for yet" are very
-                // different answers, and only one of them is the user's cue to
-                // press Refresh. The publication list is built during deep
-                // research, which a screened candidate has not had.
                 <p className="atlas-muted">
                   {candidate.intelligence?.research_depth === "deep"
                     ? "No publication record could be verified for this professor in the scholarly index or on any readable page."
                     : "Publications are gathered during deep research, which this professor has not had yet. Use Refresh to run it."}
                 </p>
               )}
+            </section>
+
+            <section className="atlas-dossier-section">
+              <h3><Globe2 size={18} /> 6. Verified profiles & links</h3>
+              <p className="atlas-section-kicker">Strictly verified official, academic, and personal destinations</p>
+              <ProfileCollection candidate={candidate} />
+            </section>
+
+            <section className="atlas-dossier-section atlas-contact-section">
+              <h3><Mail size={18} /> 7. Contact & application path</h3>
+              <ContactPath value={candidate.intelligence?.contact} />
+            </section>
+
+            <div className="atlas-dossier-overview-grid">
+              <section className="atlas-dossier-section atlas-dossier-feature">
+                <h3><Radar size={18} /> 8. Recruitment outlook</h3>
+                <p className="atlas-section-kicker">Evidence-based outlook for upcoming semesters</p>
+                <RecruitmentOutlook value={candidate.intelligence?.opportunity_outlook} />
+              </section>
+              <section className="atlas-dossier-section">
+                <h3><Network size={18} /> Collaborations & recent activity</h3>
+                <CollaborationActivity
+                  collaborations={candidate.intelligence?.collaborations}
+                  recentActivity={candidate.intelligence?.recent_activity}
+                />
+              </section>
+            </div>
+
+            <section className="atlas-dossier-section">
+              <h3><ShieldCheck size={18} /> Evidence coverage</h3>
+              <div className="atlas-coverage-grid">
+                {Object.entries(candidate.coverage || {}).map(([area, status]) => (
+                  <div key={area}><span>{area}</span><strong className={`coverage-${status.toLowerCase()}`}>{status}</strong></div>
+                ))}
+              </div>
             </section>
 
             <section className="atlas-dossier-section atlas-dossier-landscape">

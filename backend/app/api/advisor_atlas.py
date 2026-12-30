@@ -94,15 +94,12 @@ class CreateRunRequest(BaseModel):
                 )
         if self.mode == "department":
             if not self.university_name or not self.department:
-                raise ValueError("University name and department are required.")
+                raise ValueError("University name and research field are required.")
         if self.mode == "professor":
             required = {
                 "professor name": self.professor_name,
                 "university name": self.university_name,
-                "official university or professor URL": self.university_url,
-                "department or research area": self.department,
-                "degree target": self.degree_target,
-                "intended intake": self.intake_term,
+                "department or research field": self.department,
             }
             missing = [label for label, value in required.items() if not value]
             if missing:
@@ -111,18 +108,16 @@ class CreateRunRequest(BaseModel):
                 )
             if len((self.professor_name or "").split()) < 2:
                 raise ValueError("Professor name must include at least a first and last name.")
-            if self.degree_target not in {"PhD", "Research Master's", "Either"}:
-                raise ValueError("Degree target must be PhD, Research Master's, or Either.")
-            if not re.fullmatch(
-                r"(Spring|Summer|Fall|Autumn|Winter)\s+20\d{2}",
-                self.intake_term or "",
-                re.IGNORECASE,
-            ):
-                raise ValueError(
-                    "Intended intake must include an academic term and year, for example Fall 2027."
-                )
-        if not self.research_profile.interests:
-            raise ValueError("At least one research interest is required for research matching.")
+        if self.degree_target and self.degree_target not in {"PhD", "Research Master's", "Either"}:
+            raise ValueError("Degree target must be PhD, Research Master's, or Either.")
+        if self.intake_term and not re.fullmatch(
+            r"(Spring|Summer|Fall|Autumn|Winter)\s+20\d{2}",
+            self.intake_term,
+            re.IGNORECASE,
+        ):
+            raise ValueError(
+                "Intended intake must include an academic term and year, for example Fall 2027."
+            )
         return self
 
 

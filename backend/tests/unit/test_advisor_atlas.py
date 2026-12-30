@@ -352,30 +352,27 @@ def test_discovery_summary_reports_coverage_and_excludes_possible_outlook():
     assert "Blocked by public access rules" in summary["coverage"]["coverage_gaps"][0]
 
 
-def test_professor_search_requires_research_interest():
-    with pytest.raises(ValueError, match="At least one research interest"):
-        CreateRunRequest(
-            mode="professor",
-            professor_name="Ada Scholar",
-            university_name="Example University",
-            university_url="https://example.edu/faculty/ada",
-            department="Computer Science",
-            degree_target="PhD",
-            intake_term="Fall 2027",
-            research_profile=ResearchProfile(interests=["   "]),
-        )
+def test_professor_search_allows_empty_research_interests():
+    req = CreateRunRequest(
+        mode="professor",
+        professor_name="Ada Scholar",
+        university_name="Example University",
+        department="Computer Science",
+        research_profile=ResearchProfile(interests=["   "]),
+    )
+    assert req.research_profile.interests == []
+    assert req.university_url is None
 
 
 @pytest.mark.parametrize(
     ("field", "value", "expected"),
     [
-        ("university_url", None, "official university or professor URL"),
-        ("department", " ", "department or research area"),
-        ("degree_target", None, "degree target"),
-        ("intake_term", "", "intended intake"),
+        ("professor_name", " ", "professor name"),
+        ("university_name", "", "university name"),
+        ("department", " ", "department or research field"),
     ],
 )
-def test_professor_search_requires_strong_identity_and_intake_context(
+def test_professor_search_requires_core_identity_fields(
     field,
     value,
     expected,
@@ -384,11 +381,7 @@ def test_professor_search_requires_strong_identity_and_intake_context(
         "mode": "professor",
         "professor_name": "Ada Scholar",
         "university_name": "Example University",
-        "university_url": "https://example.edu/faculty/ada",
         "department": "Computer Science",
-        "degree_target": "PhD",
-        "intake_term": "Fall 2027",
-        "research_profile": {"interests": ["Accessible AI"]},
     }
     payload[field] = value
     with pytest.raises(ValueError, match=expected):

@@ -173,18 +173,44 @@ class AgentLLMClient:
         max_tokens: int | None = None,
         request_label: str = "agent_completion",
         enforce_model_active: bool = False,
+        allow_cross_provider_fallback: bool = True,
     ) -> dict[str, Any]:
-        """Run a billed text completion on any configured provider."""
-        provider, model_name = self.resolve_model(model)
-        kwargs: dict[str, Any] = {
-            "model": format_model_spec(provider, model_name),
-            "override_system_prompt": system_prompt,
-            "request_label": request_label,
-            "enforce_model_active": enforce_model_active,
-        }
-        if max_tokens is not None:
-            kwargs["max_tokens"] = max_tokens
-        return await self.ai_service.chat(prompt, **kwargs)
+        """Run a billed text completion on any configured provider.
+
+        When ``allow_cross_provider_fallback`` is True and the primary provider
+        returns a transport/provider failure, automatically tries the remaining
+        configured chat providers sequentially so Advisor Atlas does not degrade
+        to 0 AI analyses when one upstream provider times out or errors.
+        """
+        primary_provider, primary_model = self.resolve_model(model)
+        attempts: list[tuple[str, str]] = [(primary_provider, primary_model)]
+        if allow_cross_provider_fallback:
+            for fb_provider, fb_model in _FALLBACK_ORDER:
+                if fb_provider != primary_provider and _safe_provider_configured(self.settings, fb_provider):
+                    attempts.append((fb_provider, fb_model))
+
+        last_response: dict[str, Any] = {"mode": "local-fallback", "answer": ""}
+        for provider, model_name in attempts:
+            kwargs: dict[str, Any] = {
+                "model": format_model_spec(provider, model_name),
+                "override_system_prompt": system_prompt,
+                "request_label": request_label,
+                "enforce_model_active": enforce_model_active,
+            }
+            if max_tokens is not None:
+                kwargs["max_tokens"] = max_tokens
+            response = await self.ai_service.chat(prompt, **kwargs)
+            last_response = response
+            if response.get("mode") not in PROVIDER_FAILURE_MODES:
+                return response
+            logger.warning(
+                "AgentLLMClient %s:%s returned %s for %s; trying next configured provider if available",
+                provider,
+                model_name,
+                response.get("mode"),
+                request_label,
+            )
+        return last_response
 
     async def complete_with_tools(
         self,

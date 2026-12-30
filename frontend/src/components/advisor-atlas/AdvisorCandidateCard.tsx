@@ -8,7 +8,6 @@ import {
   RefreshCw,
   ShieldCheck,
   Star,
-  Target,
   Telescope,
   UserRoundX,
 } from "lucide-react";
@@ -48,8 +47,6 @@ export function AdvisorCandidateCard({
   const intelligence = candidate.intelligence || {};
   const relation = intelligence.department_relation;
   const outlook = intelligence.opportunity_outlook;
-  const matchedInterests = intelligence.matched_interests || [];
-  const matchReasons = intelligence.match_reasons || [];
   const eligibility = intelligence.advising_eligibility;
   const evidenceBasis = intelligence.evidence_basis;
   const namingSources = evidenceBasis?.naming_sources;
@@ -125,34 +122,25 @@ export function AdvisorCandidateCard({
 
       {variant === "matches" && (
         <>
-          <div className="atlas-alignment-summary">
-            <div>
-              <span><Target size={15} /> Research alignment</span>
-              <strong>{candidate.match_score}%</strong>
-            </div>
-            <div className="atlas-score-track">
-              <i style={{ width: `${candidate.match_score}%` }} />
-            </div>
+          <div className="atlas-faculty-proof">
+            <span><ShieldCheck size={15} /> Source confidence</span>
+            <strong>{candidate.evidence_confidence}%</strong>
+            <small>
+              {typeof namingSources === "number"
+                ? `${namingSources} source${namingSources === 1 ? "" : "s"} name this professor`
+                : `${strongCoverage} strong evidence areas`}
+            </small>
           </div>
-          {!!matchedInterests.length && (
-            <div className="atlas-interest-tags" aria-label="Matched research interests">
-              {matchedInterests.slice(0, 3).map((interest) => (
-                <span key={interest}>{interest}</span>
+          {!!(intelligence.research_interests?.themes || []).length && (
+            <div className="atlas-interest-tags" aria-label="Research themes">
+              {(intelligence.research_interests?.themes || []).slice(0, 3).map((theme) => (
+                <span key={theme}>{theme}</span>
               ))}
             </div>
           )}
-          <div className="atlas-match-bridge">
-            <strong>Why this is a match</strong>
-            <span>
-              {matchReasons[0]
-                || candidate.research_summary
-                || "Open the dossier to verify the research bridge."}
-            </span>
-          </div>
-          <div className="atlas-card-evidence-line">
-            <ShieldCheck size={14} />
-            {candidate.evidence_confidence}% source confidence
-          </div>
+          <p className="atlas-candidate-summary">
+            {candidate.research_summary || "Open the dossier to inspect verified research focus and publications."}
+          </p>
         </>
       )}
 
@@ -164,12 +152,12 @@ export function AdvisorCandidateCard({
               {status}
             </span>
             <div>
-              <strong>{outlook?.likelihood ?? 0}%</strong>
-              <span>recruitment outlook</span>
+              <strong>{candidate.evidence_confidence}%</strong>
+              <span>source confidence</span>
             </div>
           </div>
           {!!outlook?.likely_semesters?.length && (
-            <div className="atlas-semester-sequence" aria-label="Likely recruitment semesters">
+            <div className="atlas-semester-sequence" aria-label="Upcoming semesters">
               {outlook.likely_semesters.slice(0, 3).map((semester) => (
                 <span key={semester}>{semester}</span>
               ))}
@@ -180,10 +168,6 @@ export function AdvisorCandidateCard({
             {(outlook?.signals || []).slice(0, 2).map((signal) => (
               <span key={signal}>{signal}</span>
             ))}
-          </div>
-          <div className="atlas-opportunity-fit">
-            <span>Research alignment</span>
-            <strong>{candidate.match_score}%</strong>
           </div>
         </>
       )}

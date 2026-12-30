@@ -325,7 +325,24 @@ class AdvisorAtlasService:
             except (httpx.HTTPError, PermissionError, ValueError) as exc:
                 logger.info("Candidate profile fetch skipped for %s: %s", candidate["display_name"], exc)
 
+        def _report_step(stage: str, message: str, step_index: int) -> None:
+            if run.get("mode") != "professor":
+                return
+            self.repository.update_run(
+                str(run["id"]),
+                current_stage=stage,
+                progress_json={
+                    "completed": step_index,
+                    "total": 6,
+                    "message": message,
+                    "sources_found": len(candidate_sources),
+                    "pages_crawled": int(usage.get("pages_crawled", 0)),
+                },
+            )
+
         if deep:
+            _report_step("searching", f"Searching public web sources for {candidate['display_name']}", 1)
+
             async def deep_search(query: str, max_results: int) -> list[dict[str, Any]]:
                 return await self._tavily_search(query, max_results, usage=usage)
 
@@ -333,6 +350,11 @@ class AdvisorAtlasService:
                 await run_professor_search_passes(deep_search, candidate, run)
             )
             candidate_sources = self._dedupe_sources(candidate_sources)
+            _report_step(
+                "crawling",
+                f"Reading {min(len(candidate_sources), 16)} official and lab pages",
+                2,
+            )
             candidate_sources.extend(
                 await crawl_ranked_sources(self.crawler, candidate_sources, candidate, usage)
             )
@@ -374,6 +396,7 @@ class AdvisorAtlasService:
         profile = dict(run.get("research_profile", {}))
         profile["degree_target"] = run.get("degree_target")
         profile["intake_term"] = run.get("intake_term")
+        _report_step("analyzing", "Analyzing research focus, funding, and recruiting signals", 3)
         specialist_context = (
             await analyze_professor_specialists(
                 self.ai_service,
@@ -385,6 +408,7 @@ class AdvisorAtlasService:
             if deep
             else {}
         )
+        _report_step("synthesizing", "Synthesizing structured advisor dossier", 4)
         analysis = await analyze_with_llm(
             self.ai_service,
             candidate,
@@ -395,6 +419,7 @@ class AdvisorAtlasService:
         )
         if not analysis:
             analysis = deterministic_analysis(candidate, candidate_sources, profile)
+        _report_step("publications", "Verifying facts and scholarly publications", 5)
         analysis = self._validate_analysis(
             analysis,
             candidate_sources,

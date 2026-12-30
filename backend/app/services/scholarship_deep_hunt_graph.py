@@ -14,11 +14,30 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import logging
 from typing import TYPE_CHECKING, Any, Literal, TypedDict
+from urllib.parse import urlparse
 
 import httpx
 from langgraph.graph import END, START, StateGraph
 
 from app.services.advisor_atlas.crawler import canonicalize_url
+
+_AGGREGATOR_HOSTS: frozenset[str] = frozenset({
+    "phdfinder.com",
+    "scholars4dev.com",
+    "opportunitiescorners.com",
+    "scholarshippositions.com",
+    "opportunitiesforafricans.com",
+    "afterschoolafrica.com",
+    "youthop.com",
+    "scholarshipsads.com",
+    "globalscholarships.com",
+})
+MAX_PRIMARY_SOURCE_HOPS = 3
+
+
+def _is_aggregator_url(url: str) -> bool:
+    host = urlparse(url or "").netloc.lower().removeprefix("www.")
+    return any(host == agg or host.endswith(f".{agg}") for agg in _AGGREGATOR_HOSTS)
 from app.services.news_filter_rules import (
     conflicts_with_destinations,
     conflicts_with_fields,
@@ -284,6 +303,7 @@ def build_deep_hunt_graph(service: "ScholarshipDeepHuntService", *, billing_sess
             },
         )
         extracted_items: list[dict[str, Any]] = []
+        primary_hops_used = 0
         for index, item in enumerate(extraction_targets):
             if service.repository.is_cancelled(run_id):
                 return {"extracted_items": extracted_items, "cancelled": True}
@@ -303,6 +323,37 @@ def build_deep_hunt_graph(service: "ScholarshipDeepHuntService", *, billing_sess
                 source_title=source_title,
                 source_snippet=source_snippet,
             )
+
+            # Bounded 1-hop primary-source upgrade (SCHOLARDOCX-0261): when an
+            # aggregator page links to an official application_url on another
+            # domain and is missing deadlines or sponsor details, crawl that
+            # official page once (sequential, capped at MAX_PRIMARY_SOURCE_HOPS).
+            app_url = str(extracted.get("application_url") or "").strip()
+            if (
+                primary_hops_used < MAX_PRIMARY_SOURCE_HOPS
+                and _is_aggregator_url(source_url)
+                and app_url.startswith(("http://", "https://"))
+                and not _is_aggregator_url(app_url)
+                and (not extracted.get("deadlines") or not extracted.get("sponsor"))
+            ):
+                primary_hops_used += 1
+                try:
+                    official_page = await service.crawler.fetch(app_url)
+                    official_excerpt = focused_excerpt(official_page.get("text") or "")
+                    if official_excerpt:
+                        official_extracted = await scholarship_extraction_service.extract(
+                            service.ai_service,
+                            source_url=official_page["url"],
+                            source_title=official_page.get("title") or source_title,
+                            source_snippet=official_excerpt,
+                        )
+                        for field in ("deadlines", "requirements", "sponsor", "funding", "eligible_nationalities"):
+                            if official_extracted.get(field) and not extracted.get(field):
+                                extracted[field] = official_extracted[field]
+                        source_url = official_page["url"]
+                        source_title = official_page.get("title") or source_title
+                except (httpx.HTTPError, PermissionError, ValueError) as exc:
+                    logger.info("Primary-source hop skipped for %s: %s", app_url, exc)
             extracted_items.append(
                 {
                     "extracted": extracted,

@@ -173,10 +173,17 @@ export type AdvisorRun = {
   research_profile: ResearchProfile;
   status: "queued" | "running" | "completed" | "failed" | "cancelled";
   current_stage: string;
-  progress: { completed?: number; total?: number | null; message?: string };
+  progress: {
+    completed?: number;
+    total?: number | null;
+    message?: string;
+    sources_found?: number;
+    pages_crawled?: number;
+  };
   action_center: Record<string, any>;
   error_message?: string;
   created_at: string;
+  started_at?: string | null;
   completed_at?: string;
   candidate_count?: number;
   shortlist_count?: number;

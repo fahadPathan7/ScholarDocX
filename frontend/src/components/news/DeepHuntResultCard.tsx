@@ -15,9 +15,33 @@ interface DeepHuntResultCardProps {
 // removed). Its one job is to show the vetted result and let the user pick
 // whether to keep it. "Add to tracker" lives in the Library tab only, once
 // a result has actually been saved.
+const DEGREE_LABELS: Record<string, string> = {
+  phd: "PhD",
+  "ph.d": "PhD",
+  doctoral: "PhD",
+  doctorate: "PhD",
+  masters: "Master's",
+  master: "Master's",
+  msc: "MSc",
+  bachelors: "Bachelor's",
+  bachelor: "Bachelor's",
+  undergraduate: "Bachelor's",
+  postdoc: "Postdoc",
+};
+
+function formatDegree(value: string): string {
+  const key = value.trim().toLowerCase();
+  return DEGREE_LABELS[key] || value.trim();
+}
+
+const MAX_CARD_FIELDS = 4;
+
 export function DeepHuntResultCard({ result, onSave, isSaving }: DeepHuntResultCardProps) {
   const nearestDeadline = nearestDeadlineOf(result);
   const isSaved = result.in_library;
+  const formattedDegrees = result.degree_levels.map(formatDegree);
+  const visibleFields = result.fields_of_study.slice(0, MAX_CARD_FIELDS);
+  const hiddenFieldCount = Math.max(0, result.fields_of_study.length - MAX_CARD_FIELDS);
 
   return (
     <div className="opportunity-card deep-hunt-result-card">
@@ -44,15 +68,16 @@ export function DeepHuntResultCard({ result, onSave, isSaving }: DeepHuntResultC
 
       {result.funding.notes && <p className="opportunity-funding-notes">{result.funding.notes}</p>}
 
-      {(result.degree_levels.length > 0 || result.destination_countries.length > 0 || result.fields_of_study.length > 0) && (
+      {(formattedDegrees.length > 0 || result.destination_countries.length > 0 || visibleFields.length > 0) && (
         <p className="opportunity-eligibility-summary">
-          {result.degree_levels.join(", ")}
-          {result.degree_levels.length > 0 && result.destination_countries.length > 0 ? " · " : ""}
+          {formattedDegrees.join(", ")}
+          {formattedDegrees.length > 0 && result.destination_countries.length > 0 ? " · " : ""}
           {result.destination_countries.join(", ")}
-          {result.fields_of_study.length > 0 && (
+          {visibleFields.length > 0 && (
             <>
-              {result.degree_levels.length > 0 || result.destination_countries.length > 0 ? " · " : ""}
-              {result.fields_of_study.join(", ")}
+              {formattedDegrees.length > 0 || result.destination_countries.length > 0 ? " · " : ""}
+              {visibleFields.join(", ")}
+              {hiddenFieldCount > 0 ? ` +${hiddenFieldCount} more` : ""}
             </>
           )}
         </p>

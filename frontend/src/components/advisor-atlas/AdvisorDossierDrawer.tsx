@@ -722,7 +722,11 @@ export function AdvisorDossierDrawer({
             <section className="atlas-dossier-section">
               <div className="atlas-section-heading">
                 <div><span className="atlas-eyebrow">Scholarly record</span><h3><BookOpenCheck size={18} /> Latest publications</h3></div>
-                <small>Most recent 3–5 verifiable works</small>
+                <small>
+                  {candidate.publications.length
+                    ? `${candidate.publications.length} verified ${candidate.publications.length === 1 ? "work" : "works"}`
+                    : "Latest verifiable works"}
+                </small>
               </div>
               {candidate.publications.length ? candidate.publications.map((paper) => (
                 <article className="atlas-paper" key={paper.id}>

@@ -1,7 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Activity,
+  Check,
   CircleStop,
+  Clock3,
+  Loader2,
   RefreshCw,
   RotateCcw,
   X,
@@ -9,6 +12,40 @@ import {
 import { AdvisorCandidate, AdvisorRun } from "../../lib/advisorAtlasApi";
 import { AdvisorDiscoveryFunnel } from "./AdvisorDiscoveryFunnel";
 import { AdvisorProfessorBrief } from "./AdvisorProfessorBrief";
+
+const STAGE_LABELS: Record<string, string> = {
+  queued: "Queued for research",
+  resolving: "Resolving institution & search scope",
+  mapping: "Mapping related academic units",
+  profiles: "Preparing professor dossier",
+  searching: "Searching public web sources",
+  crawling: "Reading official & lab pages",
+  analyzing: "Analyzing research fit & funding",
+  synthesizing: "Synthesizing structured dossier",
+  publications: "Verifying facts & publications",
+  matching: "Scoring advisor candidates",
+  deep_research: "Deep researching top matches",
+};
+
+const PROFESSOR_STEPS = [
+  { key: "searching", label: "Search sources", order: 1 },
+  { key: "crawling", label: "Read pages", order: 2 },
+  { key: "analyzing", label: "Analyze fit", order: 3 },
+  { key: "synthesizing", label: "Synthesize", order: 4 },
+  { key: "publications", label: "Verify & publish", order: 5 },
+] as const;
+
+function formatElapsed(seconds: number): string {
+  const safe = Math.max(0, Math.floor(seconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${mins}:${secs.toString().padStart(2, "0")}`;
+}
+
+function stageOrder(stage: string): number {
+  const found = PROFESSOR_STEPS.find((item) => item.key === stage);
+  return found ? found.order : 0;
+}
 
 type Props = {
   run: AdvisorRun;
@@ -33,11 +70,30 @@ export function AdvisorRunWorkspace({
 }: Props) {
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [showCompare, setShowCompare] = useState(false);
+  const isRunning = ["queued", "running"].includes(run.status);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+
+  useEffect(() => {
+    if (!isRunning) return;
+    const startMs = run.started_at ? Date.parse(run.started_at) : Date.now();
+    const anchor = Number.isFinite(startMs) ? startMs : Date.now();
+    const tick = () => setElapsedSeconds(Math.max(0, Math.floor((Date.now() - anchor) / 1000)));
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [isRunning, run.id, run.started_at]);
+
   const candidates = run.candidates || [];
   const compared = candidates.filter((candidate) => compareIds.includes(candidate.id));
-  const progress = run.progress || {};
-  const determinate = typeof progress.total === "number" && progress.total > 0;
-  const progressValue = determinate ? Math.round(((progress.completed || 0) / progress.total!) * 100) : 0;
+  const progress = (run.progress || {}) as Record<string, any>;
+  const completedCount = Number(progress.completed || 0);
+  const totalCount = typeof progress.total === "number" ? progress.total : 0;
+  const determinate = totalCount > 0 && completedCount > 0;
+  const progressValue = determinate ? Math.min(100, Math.round((completedCount / totalCount) * 100)) : 0;
+  const stageLabel = STAGE_LABELS[run.current_stage] || run.current_stage.replace(/_/g, " ");
+  const currentStepOrder = stageOrder(run.current_stage);
+  const sourcesFound = typeof progress.sources_found === "number" ? progress.sources_found : 0;
+  const pagesCrawled = typeof progress.pages_crawled === "number" ? progress.pages_crawled : 0;
 
   const toggleCompare = (candidate: AdvisorCandidate) => {
     setCompareIds((current) => {
@@ -62,18 +118,80 @@ export function AdvisorRunWorkspace({
         </div>
       </section>
 
-      {["queued", "running"].includes(run.status) && (
-        <section className="atlas-progress-panel" aria-live="polite">
-          <div className="atlas-progress-icon"><Activity size={22} /></div>
-          <div>
-            <strong>{run.current_stage.replace(/_/g, " ")}</strong>
-            <span>{progress.message}</span>
-            <div className={determinate ? "atlas-progress-track" : "atlas-progress-track indeterminate"}>
-              <i style={determinate ? { width: `${progressValue}%` } : undefined} />
+      {isRunning && (
+        <>
+          <section className="atlas-progress-panel" aria-live="polite">
+            <div className="atlas-progress-icon is-pulsing"><Activity size={22} /></div>
+            <div className="atlas-progress-body">
+              <div className="atlas-progress-header">
+                <strong>{stageLabel}</strong>
+                <div className="atlas-live-pill">
+                  <span className="atlas-live-dot" aria-hidden="true" />
+                  <Clock3 size={13} />
+                  <span>{formatElapsed(elapsedSeconds)}</span>
+                </div>
+              </div>
+              <span className="atlas-progress-message">
+                {progress.message || "Researching public academic sources..."}
+              </span>
+              <div className={determinate ? "atlas-progress-track" : "atlas-progress-track indeterminate"}>
+                <i style={determinate ? { width: `${progressValue}%` } : undefined} />
+              </div>
+              {run.mode === "professor" && (
+                <div className="atlas-stage-steps" aria-label="Research stages">
+                  {PROFESSOR_STEPS.map((step) => {
+                    const done = currentStepOrder > step.order;
+                    const active = currentStepOrder === step.order || (currentStepOrder === 0 && step.order === 1);
+                    return (
+                      <span
+                        key={step.key}
+                        className={`atlas-stage-chip ${done ? "is-done" : active ? "is-active" : ""}`}
+                      >
+                        {done ? <Check size={12} /> : active ? <Loader2 size={12} className="atlas-spin" /> : null}
+                        {step.label}
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+              <small>
+                {run.mode === "professor"
+                  ? [
+                      sourcesFound > 0 ? `${sourcesFound} sources found` : "Gathering public sources",
+                      pagesCrawled > 0 ? `${pagesCrawled} pages read` : null,
+                      "This typically takes 30–90 seconds",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")
+                  : determinate
+                  ? `${completedCount} of ${totalCount} dossiers completed`
+                  : "Mapping source coverage and faculty directories..."}
+              </small>
             </div>
-            <small>{determinate ? `${progress.completed || 0} of ${progress.total} dossiers completed` : "Mapping source coverage..."}</small>
-          </div>
-        </section>
+          </section>
+
+          {candidates.length === 0 && (
+            <div className="atlas-loading-skeleton" aria-hidden="true">
+              <div className="atlas-skeleton-card atlas-skeleton-hero">
+                <div className="atlas-skeleton-line w-40" />
+                <div className="atlas-skeleton-line w-75" />
+                <div className="atlas-skeleton-line w-60" />
+              </div>
+              <div className="atlas-skeleton-grid">
+                <div className="atlas-skeleton-card">
+                  <div className="atlas-skeleton-line w-45" />
+                  <div className="atlas-skeleton-line w-90" />
+                  <div className="atlas-skeleton-line w-70" />
+                </div>
+                <div className="atlas-skeleton-card">
+                  <div className="atlas-skeleton-line w-50" />
+                  <div className="atlas-skeleton-line w-85" />
+                  <div className="atlas-skeleton-line w-65" />
+                </div>
+              </div>
+            </div>
+          )}
+        </>
       )}
 
       {run.status === "failed" && (

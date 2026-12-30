@@ -18,6 +18,7 @@ from app.services.advisor_atlas.intelligence import (
     opportunity_forecast,
     semantic_fallback,
 )
+from app.services.advisor_atlas.professor_facts import sanitize_scraped_text
 from app.services.advisor_atlas.professor_research import (
     candidate_excerpt,
     discover_profile_links,
@@ -127,24 +128,38 @@ def extract_json_object(text: str) -> dict[str, Any] | None:
     return value if isinstance(value, dict) else None
 
 
+_NON_METHOD_TOKENS = {
+    "fall", "spring", "summer", "winter", "autumn", "semester", "intake",
+    "phd", "doctoral", "doctorate", "masters", "master", "msc", "bsc", "bachelor",
+    "computer", "science", "engineering", "university", "department", "professor",
+}
+
+
 def deterministic_analysis(
     candidate: dict[str, Any],
     sources: list[dict[str, Any]],
     profile: dict[str, Any],
 ) -> dict[str, Any]:
-    combined = " ".join(
-        f"{item.get('title', '')} {item.get('content', '')} {item.get('text', '')}"
-        for item in sources
+    combined = sanitize_scraped_text(
+        " ".join(
+            f"{item.get('title', '')} {item.get('content', '')} {item.get('text', '')}"
+            for item in sources
+        )
     )
-    profile_text = " ".join(
-        str(value)
-        for value in profile.values()
-        if value and not isinstance(value, (dict, list))
-    )
+    interest_parts: list[str] = []
     if isinstance(profile.get("interests"), list):
-        profile_text += " " + " ".join(profile["interests"])
+        interest_parts.extend(str(item) for item in profile["interests"] if item)
+    for key in ("research_area", "background", "methods", "skills"):
+        val = profile.get(key)
+        if val and not isinstance(val, (dict, list)):
+            interest_parts.append(str(val))
+    profile_text = " ".join(interest_parts)
     source_tokens = tokenize(combined)
-    profile_tokens = tokenize(profile_text)
+    profile_tokens = {
+        tok
+        for tok in tokenize(profile_text)
+        if tok not in _NON_METHOD_TOKENS and not tok.isdigit()
+    }
     overlap = sorted(source_tokens & profile_tokens)
     match_score = min(95, 30 + len(overlap) * 8) if profile_tokens else 55
     official_count = sum(
@@ -234,7 +249,11 @@ def deterministic_analysis(
                     **verified.get("background", {}),
                 },
                 "funding": {
-                    "summary": recruitment_summary if funded else "No recent funding was verified.",
+                    "summary": (
+                        "Public sources reference grant or funded project activity; verify active awards directly."
+                        if funded
+                        else "No recent funding was verified."
+                    ),
                     "items": [],
                 },
                 "lab_members": {
@@ -275,7 +294,11 @@ def deterministic_analysis(
                 "strongest_evidence": semantic["match_reasons"][:3],
                 "key_risks": risks,
                 "next_action": "Read the latest verified papers and confirm current recruitment directly.",
-                "why_this_professor": why_match,
+                "why_this_professor": (
+                    f"{candidate['display_name']} aligns with {', '.join(semantic['matched_interests'][:3])}."
+                    if semantic.get("matched_interests")
+                    else why_match
+                ),
                 "why_this_may_not_work": "Public evidence is incomplete." if risks else "No material mismatch was detected in available sources.",
                 "recommended_next_action": "Read the recommended papers and verify current recruitment directly.",
                 "urgency": "high" if recruitment_state == "confirmed_open" else "normal",
@@ -611,6 +634,11 @@ async def analyze_professor_specialists(
             usage, system, prompt, response.get("answer", ""),
             response.get("usage"), response.get("mode"),
         )
+        # Fail-fast (SCHOLARDOCX-0261): if the very first specialist call fails
+        # with a provider error/timeout, do not burn 3 more sequential 90s waits
+        # on an unreachable provider.
+        if response.get("mode") in {"local-fallback", "provider-error"} and not results:
+            break
         parsed = extract_json_object(response.get("answer", ""))
         if parsed:
             results[key] = parsed

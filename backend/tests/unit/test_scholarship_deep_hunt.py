@@ -361,7 +361,9 @@ def _install_pipeline_mocks(monkeypatch, service, *, results_by_query, pages_by_
         from app.services.scholarship_deep_hunt import _fallback_queries
         return _fallback_queries(run), []
 
-    async def fake_relevance_score(goal, opportunities, *, field_synonyms=None, degree_level=None):
+    async def fake_relevance_score(
+        goal, opportunities, *, field_synonyms=None, degree_level=None, **kwargs
+    ):
         return [1.0 for _ in opportunities]
 
     # SCHOLARDOCX-0175: per-hit billing stubs. The run loop charges per Brave
@@ -550,7 +552,9 @@ async def test_service_run_collapses_near_duplicate_titles_across_urls(tmp_path,
 
     # Give the two near-duplicate titles different relevance scores so the
     # test can assert the higher-scoring one wins the dedup.
-    async def fake_relevance_score(goal, opportunities, *, field_synonyms=None, degree_level=None):
+    async def fake_relevance_score(
+        goal, opportunities, *, field_synonyms=None, degree_level=None, **kwargs
+    ):
         scores = []
         for opp in opportunities:
             scores.append(0.5 if "2026-2027" in (opp.get("canonical_name") or "") else 0.9)

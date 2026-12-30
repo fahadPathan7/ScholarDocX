@@ -50,7 +50,7 @@ def _safe_provider_configured(settings: Any, provider: str) -> bool:
 # vision model override.
 DEFAULT_VISION_MODELS: dict[str, str] = {
     "glm": "GLM-4.6V",
-    "gemini": "gemini-2.5-flash",
+    "gemini": "gemini-3.5-flash-lite",
     "mistral": "pixtral-12b-2409",
     "groq": "meta-llama/llama-4-scout-17b-16e-instruct",
 }
@@ -256,8 +256,9 @@ class AgentLLMClient:
                     )
                     response.raise_for_status()
                     data = response.json()
-                    usage_meta = self.ai_service._extract_gemini_usage(data)
-                    answer = self.ai_service._extract_gemini_text(data)
+                    parser = AiService(settings)
+                    usage_meta = parser._extract_gemini_usage(data)
+                    answer = parser._extract_gemini_text(data)
                 else:
                     if provider == "groq":
                         url, api_key = settings.groq_base_url, settings.groq_api_key
@@ -290,7 +291,7 @@ class AgentLLMClient:
                     )
                     response.raise_for_status()
                     data = response.json()
-                    usage_meta = self.ai_service._extract_openai_usage(data)
+                    usage_meta = AiService(settings)._extract_openai_usage(data)
                     answer = (
                         data.get("choices", [{}])[0]
                         .get("message", {})

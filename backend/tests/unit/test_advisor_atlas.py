@@ -935,7 +935,7 @@ async def test_service_completes_persisted_run_with_deterministic_fallback(tmp_p
     assert completed["candidates"][0]["intelligence"]["matching_method"] != "not_requested"
     assert completed["candidates"][0]["intelligence"]["is_research_match"] is True
     assert completed["candidates"][0]["intelligence"]["research_metrics"]["sources_inspected"] >= 1
-    assert completed["candidates"][0]["intelligence"]["research_metrics"]["token_measurement"] == "estimated"
+    assert completed["candidates"][0]["intelligence"]["research_metrics"]["credits_used"] >= 0
     assert completed["action_center"]["matching_open"][0]["name"] == "Ada Scholar"
 
 

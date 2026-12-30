@@ -142,9 +142,10 @@ Changed files:
 
 Verification completed:
 
+- Rebuilt `backend/.venv` from `backend/requirements.txt` (`fastapi==0.115.6`, `mcp==1.27.2`, `langgraph==1.3.6`); `pip check` reported zero broken requirements; `import app.main` succeeded (`ScholarDocX API`).
+- Scoped pytest suite against isolated Docker Postgres (`make test-db-start`): **217 passed, 0 failed** across `test_agent_llm.py`, `test_langgraph_workflows.py`, `test_ai_agent_loop.py`, `test_advisor_atlas.py`, `test_advisor_atlas_credits.py`, `test_scholarship_deep_hunt.py`, `test_scholarship_hunt_recall.py`, `test_deep_hunt_intent.py`, `test_scholarship_extraction.py`, `test_mcp_endpoint.py`, and `tests/regression/test_limits_billing_guards.py`.
 - `python3 scripts/check-provider-call-billing.py` — passed (0 leaks, 16 reviewed exemptions, 0 new exemptions needed).
 - `python3 scripts/check-context-drift.py` — passed (7436 symbols indexed).
-- `python3 -m py_compile` on all 14 created/modified Python files — passed.
 
 Unit tests added or updated:
 

@@ -36,9 +36,9 @@ def _settings(**overrides):
 def test_resolve_advisor_atlas_model_uses_explicit_provider_model():
     settings = _settings(
         gemini_api_key="gem-key",
-        advisor_atlas_model="gemini:gemini-2.5-flash",
+        advisor_atlas_model="gemini:gemini-3.5-flash-lite",
     )
-    assert resolve_advisor_atlas_model(settings) == ("gemini", "gemini-2.5-flash")
+    assert resolve_advisor_atlas_model(settings) == ("gemini", "gemini-3.5-flash-lite")
 
 
 def test_resolve_advisor_atlas_model_falls_back_when_glm_key_missing():
@@ -56,7 +56,7 @@ def test_resolve_advisor_atlas_vision_model_picks_configured_provider():
         gemini_api_key="gem-key",
         advisor_atlas_vision_model="GLM-4.6V",
     )
-    assert resolve_advisor_atlas_vision_model(settings) == ("gemini", "gemini-2.5-flash")
+    assert resolve_advisor_atlas_vision_model(settings) == ("gemini", "gemini-3.5-flash-lite")
 
 
 @pytest.mark.asyncio
@@ -66,12 +66,12 @@ async def test_analyze_with_llm_works_with_gemini_without_glm_key():
     class FakeAiService:
         settings = _settings(
             gemini_api_key="gem-key",
-            advisor_atlas_model="gemini:gemini-2.5-flash",
+            advisor_atlas_model="gemini:gemini-3.5-flash-lite",
         )
 
         async def chat(self, message, **kwargs):
             calls.append({"message": message, **kwargs})
-            return {"mode": "gemini-gemini-2.5-flash", "answer": '{"candidate": {}}'}
+            return {"mode": "gemini-gemini-3.5-flash-lite", "answer": '{"candidate": {}}'}
 
     result = await analyze_with_llm(
         FakeAiService(),  # type: ignore[arg-type]
@@ -82,7 +82,7 @@ async def test_analyze_with_llm_works_with_gemini_without_glm_key():
 
     assert result == {"candidate": {}}
     assert len(calls) == 1
-    assert calls[0]["model"] == "gemini:gemini-2.5-flash"
+    assert calls[0]["model"] == "gemini:gemini-3.5-flash-lite"
     assert "max_tokens" not in calls[0]
 
 
@@ -121,10 +121,8 @@ async def test_agent_llm_analyze_image_supports_gemini_and_charges(monkeypatch):
     ai_service = MagicMock()
     ai_service.settings = _settings(
         gemini_api_key="gem-key",
-        advisor_atlas_vision_model="gemini:gemini-2.5-flash",
+        advisor_atlas_vision_model="gemini:gemini-3.5-flash-lite",
     )
-    ai_service._extract_gemini_usage.return_value = {"input_tokens": 120, "output_tokens": 30}
-    ai_service._extract_gemini_text.return_value = '{"relevant": true}'
     ai_service.charge_tokens.return_value = {"charged": 7}
 
     client = AgentLLMClient(ai_service)
@@ -135,11 +133,11 @@ async def test_agent_llm_analyze_image_supports_gemini_and_charges(monkeypatch):
 
     assert result is not None
     assert result["provider"] == "gemini"
-    assert result["model"] == "gemini-2.5-flash"
+    assert result["model"] == "gemini-3.5-flash-lite"
     assert result["credits_charged"] == 7
     assert "generateContent" in captured["url"]
     ai_service.charge_tokens.assert_called_once_with(
-        model_id="gemini-2.5-flash",
+        model_id="gemini-3.5-flash-lite",
         provider="gemini",
         input_tokens=120,
         output_tokens=30,

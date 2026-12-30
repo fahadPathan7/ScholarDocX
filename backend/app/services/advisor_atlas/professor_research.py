@@ -330,6 +330,18 @@ def discover_profile_links(
                         }
                     )
 
+    def _profile_dedup_key(raw_url: str) -> str:
+        parsed = urlparse(canonicalize_url(raw_url))
+        path = parsed.path.rstrip("/").lower()
+        # Treat language-prefixed university portal mirrors (e.g. /en/persons/x vs /sv/persons/x) as one profile.
+        path = re.sub(r"^/(?:en|sv|fi|de|fr|es|it|nl)/", "/", path)
+        return f"{parsed.netloc.lower().removeprefix('www.')}{path}"
+
+    _NEWS_PATH_RE = re.compile(
+        r"/(?:news|press|nyheter|aktuellt|articles?|blog|events?|stories|announcements?)/",
+        re.IGNORECASE,
+    )
+
     for item in candidates:
         url = str(item.get("url") or "")
         if not url:
@@ -338,19 +350,20 @@ def discover_profile_links(
         label = str(item.get("label") or "").lower()
         if any(blocked in host for blocked in PROFILE_BLOCKED_HOSTS):
             continue
+        dedup_key = _profile_dedup_key(url)
         matched_field = _profile_field(url, label)
         if matched_field and not profiles.get(matched_field):
             profiles[matched_field] = url
-            seen.add(canonicalize_url(url))
-        elif _is_personal_profile(item, candidate_name) and not profiles.get("personal_url"):
+            seen.add(dedup_key)
+        elif _is_personal_profile(item, candidate_name) and not profiles.get("personal_url") and dedup_key not in seen:
             profiles["personal_url"] = url
-            seen.add(canonicalize_url(url))
+            seen.add(dedup_key)
         elif (
             not item.get("parent_url")
             and item.get("source_kind") in {"identity", "profiles", "official_profile"}
+            and not _NEWS_PATH_RE.search(url)
         ):
-            canonical = canonicalize_url(url)
-            if canonical not in seen:
+            if dedup_key not in seen:
                 profiles["other_profiles"].append(
                     {
                         "label": item.get("label") or host,
@@ -358,7 +371,7 @@ def discover_profile_links(
                         "type": "official" if host.endswith(".edu") or ".edu." in host else "web",
                     }
                 )
-                seen.add(canonical)
+                seen.add(dedup_key)
     profiles["other_profiles"] = profiles["other_profiles"][:5]
     return profiles
 

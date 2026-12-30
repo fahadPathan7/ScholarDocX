@@ -56,6 +56,9 @@ def make_settings(tmp_path: Path) -> Settings:
     settings.workspace_path = tmp_path / "workspace"
     settings.media_path = tmp_path / "workspace" / "media"
     settings.glm_api_key = ""
+    settings.gemini_api_key = ""
+    settings.groq_api_key = ""
+    settings.mistral_api_key = ""
     settings.tavily_api_key = ""
     initialize_database(settings.database_target)
     with connect(settings.database_target) as db:

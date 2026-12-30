@@ -353,7 +353,7 @@ export function AdvisorAtlasView({ onToast, refreshTrigger }: Props) {
                   <div className="atlas-run-info">
                     <strong>{title}</strong>
                     <small>
-                      {run.department || run.mode} · {run.candidate_count || 0} profiles
+                      {run.department || run.mode} · {run.candidate_count || 0} {(run.candidate_count || 0) === 1 ? "profile" : "profiles"}
                       {run.shortlist_count ? ` · ${run.shortlist_count} shortlisted` : ""}
                     </small>
                   </div>

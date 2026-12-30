@@ -163,18 +163,53 @@ def _opens_as_self_description(sentence: str, rank: str) -> bool:
     return following in {"of", "in", "at", "for", "and", "with", "emeritus", "emerita"}
 
 
+_HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+_PURE_PORTAL_NOISE_RE = re.compile(
+    r"(?:output:\s*Contribution to [a-zA-Z\- ]{2,40}|"
+    r"Open Access\s*File|"
+    r"\d+\s*Citations?\s*\([^)]+\)|"
+    r"\d+\s*Downloads?\s*\([^)]+\)|"
+    r"›\s*(?:Article|Scientific|peer-review|Contribution))",
+    re.IGNORECASE,
+)
+_MONTH_YEAR_RE = re.compile(
+    r"^(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s+(?:19|20)\d{2}$",
+    re.IGNORECASE,
+)
+_INITIALS_OR_CITATION_RE = re.compile(
+    r"^(?:[A-Z]\.?\s+){1,2}[A-Z]\.?$|"
+    r"^(?:[A-Z]\.\s*){1,3}(?:&\s*[A-Z][\w\-]+)?$|"
+    r"^In:\s+|"
+    r"^\d[\d\s.,\-]*$|"
+    r"^[A-Z]{1,4}\.\s*\d+$|"
+    r"\b(?:et al|pp\.|vol\.|doi:|isbn|issn|scopus|pure)\b",
+    re.IGNORECASE,
+)
+
+
+def sanitize_scraped_text(text: str) -> str:
+    """Strip HTML comments and academic portal chrome (Pure/Elsevier/etc.)."""
+    if not text:
+        return ""
+    cleaned = _HTML_COMMENT_RE.sub(" ", text)
+    cleaned = _PURE_PORTAL_NOISE_RE.sub(" ", cleaned)
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
 def _institution_in(sentence: str) -> str | None:
     """Institution named in this sentence, if any.
 
     Taken from the sentence itself rather than from the candidate record — using
     the candidate's institution was how a rank held at Yale got reported as held
-    at the university being searched.
+    at the university being searched. Unicode-aware so names starting with
+    diacritics (e.g. Åbo Akademi University, École Polytechnique) stay intact.
     """
     match = re.search(
-        r"\b((?:[A-Z][\w&'\-]*\s+){0,3}"
+        r"\b((?:[A-Z\u00C0-\u024F][\w&'\-]*\s+){0,3}"
         r"(?:University|Universität|Université|Universidad|Institute|Institut"
         r"|College|School|Laboratory|Academy|Hospital|Centre|Center)"
-        r"(?:\s+(?:of|for|at)\s+(?:[A-Z][\w&'\-]*\s?){1,4})?)",
+        r"(?:\s+(?:of|for|at)\s+(?:[A-Z\u00C0-\u024F][\w&'\-]*\s?){1,4}"
+        r"|\s+[A-Z\u00C0-\u024F][\w'\-]+)?)",
         sentence,
     )
     if not match:
@@ -306,6 +341,7 @@ def section_text(text: str, labels: tuple[str, ...], limit: int = 600) -> str:
     """
     if not text:
         return ""
+    text = sanitize_scraped_text(text)
     lowered = text.lower()
     best: tuple[int, str] | None = None
     for label in labels:
@@ -341,16 +377,24 @@ def extract_topics(interest_text: str) -> list[str]:
     Replaces a hardcoded eight-phrase computer-vision list that made
     ``themes: []`` the guaranteed result for every professor outside that
     subfield. Splits the labelled interests text on separators and keeps
-    plausible topical phrases.
+    plausible topical phrases while rejecting citation/author/date fragments.
     """
     if not interest_text:
         return []
-    parts = re.split(r"[;,•·•]|\s+and\s+|\s*/\s*|\s*\|\s*", interest_text)
+    cleaned_text = sanitize_scraped_text(interest_text)
+    # Stop before bibliography / publication citation lists if they bled in.
+    cleaned_text = re.split(r"\b(?:Research output|Latest publications|Selected publications)\b", cleaned_text, maxsplit=1, flags=re.IGNORECASE)[0]
+    parts = re.split(r"[;,•·•]|\s+and\s+|\s*/\s*|\s*\|\s*", cleaned_text)
     topics: list[str] = []
     seen: set[str] = set()
     for part in parts:
         phrase = re.sub(r"\s+", " ", part).strip(" .;:-—–")
         if not (3 <= len(phrase) <= 70):
+            continue
+        if _MONTH_YEAR_RE.match(phrase) or _INITIALS_OR_CITATION_RE.search(phrase):
+            continue
+        # Reject glued camelCase scrape artifacts like "modelsLafond" or bare surnames
+        if re.search(r"[a-z]{3,}[A-Z][a-z]{2,}", phrase):
             continue
         words = [word for word in phrase.lower().split() if word not in _STOP_TOPIC_WORDS]
         if not words:

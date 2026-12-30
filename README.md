@@ -6,6 +6,18 @@ Live at **[scholardocx.onrender.com](https://scholardocx.onrender.com)** · Reac
 
 ---
 
+## Screenshots
+
+| | |
+|---|---|
+| ![Landing page](docs/screenshots/landing.png) **Landing** | ![Dashboard](docs/screenshots/dashboard.png) **Dashboard**: counts, pinned items, calendar, notes |
+| ![Projects](docs/screenshots/projects.png) **Projects**: one per application goal | ![Project sheets](docs/screenshots/sheet.png) **Project view**: sheets, rows, dates |
+| ![AI assistant](docs/screenshots/assistant.png) **Lumi, the AI assistant**: chat + workspace agent | ![Advisor Atlas](docs/screenshots/advisor-atlas.png) **Advisor Atlas**: find and rank professors |
+| ![Scholarship Hunt](docs/screenshots/scholarship-hunt.png) **Scholarship Hunt**: goal-driven funding search | ![Research Expert](docs/screenshots/research-expert.png) **Research Expert**: ask questions of a paper |
+| ![Sticky notes](docs/screenshots/sticky-notes.png) **Sticky notes** with checklists and due dates | |
+
+---
+
 ## Core Functionality
 
 - **Application Workspace**: projects, spreadsheet-style sheets with typed columns, calendar synced to deadlines, sticky notes, whiteboard, and a document vault.

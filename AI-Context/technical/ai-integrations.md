@@ -79,7 +79,7 @@ So each preset is scoped to one row, one column, a small selected set, or a back
 
 ## Scholarship Hunt (`scholarship_deep_hunt.py`, `scholarship_deep_hunt_graph.py`)
 
-One natural-language goal runs the whole pipeline (orchestrated via a LangGraph `StateGraph` in `scholarship_deep_hunt_graph.py`, SCHOLARDOCX-0260); there is no depth knob and one search surface. Gate: `can_use_scholarship_hunt` (Pro/Max); rate limit `scholarship_deep_hunt_run` (5 runs per 10 minutes).
+One natural-language goal runs the whole pipeline (orchestrated via a LangGraph `StateGraph` in `scholarship_deep_hunt_graph.py`, SCHOLARDOCX-0260); there is no depth knob and one search surface. Access is gated solely by the feature role limit (`can_use_scholarship_hunt`, Pro/Max), rate limit (`scholarship_deep_hunt_run`, 5 runs per 10 minutes), and credit balance — no per-provider chat model restrictions apply.
 
 1. **Plan queries**: `DeepHuntQueryPlanner.plan` (one OpenRouter call) makes 3-4 diverse, acronym-expanded queries plus `field_synonyms`; deterministic fallback on error.
 2. **Brave search**: `SEARCH_PASSES=4` x `MAX_RESULTS_PER_PASS=4` = at most 16 raw hits (every planner query is searched; same worst-case cost as the old 2 x 8, owner decision SCHOLARDOCX-0256), de-duplicated by canonical URL, with no recency (`freshness`) restriction: official programme pages are long-lived. A failed pass returns no hits instead of failing the run. `BraveSearchService` is a thin adapter returning the 9-key card contract (`article_id, title, link, source_name, pubDate, image_url, description, country, _search_score`; the score derives from rank).

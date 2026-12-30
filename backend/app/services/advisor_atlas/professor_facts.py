@@ -165,11 +165,14 @@ def _opens_as_self_description(sentence: str, rank: str) -> bool:
 
 _HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 _PURE_PORTAL_NOISE_RE = re.compile(
-    r"(?:output:\s*Contribution to [a-zA-Z\- ]{2,40}|"
+    r"(?:output:\s*(?:Contribution to|Chapter in) [a-zA-Z/\- ]{2,50}|"
     r"Open Access\s*File|"
     r"\d+\s*Citations?\s*\([^)]+\)|"
     r"\d+\s*Downloads?\s*\([^)]+\)|"
-    r"›\s*(?:Article|Scientific|peer-review|Contribution))",
+    r"›\s*(?:Article|Scientific|peer-review|Contribution|Published conference proceeding)|"
+    r"\b(?:TY|T1|AU|PY|JO|VL|IS|SP|EP|DO|UR|ER)\s+-\s+[^\n]{0,120}|"
+    r"activity per year:\s*undefined|"
+    r"\bImage\s+\d+:\s*[^,.;\n]{0,50})",
     re.IGNORECASE,
 )
 _MONTH_YEAR_RE = re.compile(
@@ -182,7 +185,8 @@ _INITIALS_OR_CITATION_RE = re.compile(
     r"^In:\s+|"
     r"^\d[\d\s.,\-]*$|"
     r"^[A-Z]{1,4}\.\s*\d+$|"
-    r"\b(?:et al|pp\.|vol\.|doi:|isbn|issn|scopus|pure)\b",
+    r"^(?:undefined|null|none|output:|image\s+\d+:)|"
+    r"\b(?:et al|pp\.|vol\.|doi:|isbn|issn|scopus|pure|AU\s+-|TY\s+-|T1\s+-)\b",
     re.IGNORECASE,
 )
 

@@ -182,12 +182,28 @@ class AgentLLMClient:
         configured chat providers sequentially so Advisor Atlas does not degrade
         to 0 AI analyses when one upstream provider times out or errors.
         """
+        failed_providers: set[str] = getattr(self.ai_service, "_agent_failed_providers", None)
+        if failed_providers is None:
+            failed_providers = set()
+            try:
+                setattr(self.ai_service, "_agent_failed_providers", failed_providers)
+            except AttributeError:
+                pass
+
         primary_provider, primary_model = self.resolve_model(model)
-        attempts: list[tuple[str, str]] = [(primary_provider, primary_model)]
+        attempts: list[tuple[str, str]] = []
+        if primary_provider not in failed_providers:
+            attempts.append((primary_provider, primary_model))
         if allow_cross_provider_fallback:
             for fb_provider, fb_model in _FALLBACK_ORDER:
-                if fb_provider != primary_provider and _safe_provider_configured(self.settings, fb_provider):
+                if (
+                    fb_provider != primary_provider
+                    and fb_provider not in failed_providers
+                    and _safe_provider_configured(self.settings, fb_provider)
+                ):
                     attempts.append((fb_provider, fb_model))
+        if not attempts:
+            attempts.append((primary_provider, primary_model))
 
         last_response: dict[str, Any] = {"mode": "local-fallback", "answer": ""}
         for provider, model_name in attempts:
@@ -203,12 +219,14 @@ class AgentLLMClient:
             last_response = response
             if response.get("mode") not in PROVIDER_FAILURE_MODES:
                 return response
+            failed_providers.add(provider)
             logger.warning(
-                "AgentLLMClient %s:%s returned %s for %s; trying next configured provider if available",
+                "AgentLLMClient %s:%s returned %s for %s; skipping %s for rest of run",
                 provider,
                 model_name,
                 response.get("mode"),
                 request_label,
+                provider,
             )
         return last_response
 

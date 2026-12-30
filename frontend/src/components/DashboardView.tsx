@@ -262,33 +262,37 @@ export function DashboardView({
             <p className="empty">No row dates in the next 7 days.</p>
           )}
         </Section>
-        {pinnedNotes.map((note) => {
-          const items = parseChecklist(note);
-          const body = parseText(note.body || "");
-          return (
-            <Section
-              key={String(note.id)}
-              title={note.title || "Untitled note"}
-              eyebrow="Sticky note"
-              className={`dashboard-note note-${note.color || "sun"}`}
-            >
-              <button type="button" className="dashboard-note-body" onClick={() => emitNavigate("sticky")} title="Open Sticky Notes">
-                {note.is_checklist && items.length ? (
-                  <ul className="dashboard-note-checklist">
-                    {items.slice(0, 5).map((item) => (
-                      <li key={item.id} className={item.done ? "done" : ""}>{item.text}</li>
-                    ))}
-                    {items.length > 5 ? <li className="more">+{items.length - 5} more</li> : null}
-                  </ul>
-                ) : body ? (
-                  <p>{body}</p>
-                ) : (
-                  <p className="muted">No text.</p>
-                )}
-              </button>
-            </Section>
-          );
-        })}
+        {pinnedNotes.length > 0 && (
+          <div className="dashboard-notes-stack">
+            {pinnedNotes.map((note) => {
+              const items = parseChecklist(note);
+              const body = parseText(note.body || "");
+              return (
+                <Section
+                  key={String(note.id)}
+                  title={note.title || "Untitled note"}
+                  eyebrow="Sticky note"
+                  className={`dashboard-note note-${note.color || "sun"}`}
+                >
+                  <button type="button" className="dashboard-note-body" onClick={() => emitNavigate("sticky")} title="Open Sticky Notes">
+                    {note.is_checklist && items.length ? (
+                      <ul className="dashboard-note-checklist">
+                        {items.slice(0, 5).map((item) => (
+                          <li key={item.id} className={item.done ? "done" : ""}>{item.text}</li>
+                        ))}
+                        {items.length > 5 ? <li className="more">+{items.length - 5} more</li> : null}
+                      </ul>
+                    ) : body ? (
+                      <p>{body}</p>
+                    ) : (
+                      <p className="muted">No text.</p>
+                    )}
+                  </button>
+                </Section>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {isAddReminderOpen && (

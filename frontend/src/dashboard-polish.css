@@ -97,8 +97,21 @@
   min-height: 0;
 }
 
+/* Pinned sticky notes container: stacks vertically in column 3 on desktop,
+   and expands into a symmetric full-width responsive grid on tablet/phone. */
+.main-content .dashboard-grid .dashboard-notes-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+}
+
 /* Tablet and phone: columns dissolve into one stack in a sensible order. */
 @media (max-width: 1100px) {
+  .main-content .page-grid.dashboard-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .main-content .dashboard-grid .dashboard-col { display: contents; }
   .main-content .dashboard-grid .dashboard-snapshot { order: 1; }
   .main-content .dashboard-grid .dashboard-calendar { order: 2; }
@@ -107,6 +120,19 @@
   .main-content .dashboard-grid .dashboard-pinned-projects { order: 5; }
   .main-content .dashboard-grid .dashboard-pinned-sheets { order: 6; }
   .main-content .dashboard-grid .dashboard-pinned-docs { order: 7; }
+  .main-content .dashboard-grid .dashboard-notes-stack {
+    order: 8;
+    grid-column: 1 / -1;
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 14px;
+    align-items: stretch;
+  }
+  .main-content .dashboard-grid .dashboard-note {
+    width: 100%;
+    min-width: 0;
+  }
 }
 
 /* Pinned sticky notes (SCHOLARDOCX-0245): one tinted block per note in column 3, after Next 7 Days. */

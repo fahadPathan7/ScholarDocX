@@ -480,12 +480,19 @@ def validate_model_pricing(session: Session, settings) -> list:
     taking the whole app down — but it must not be ignored: each entry is a
     provider call that will bill the user $0 and leave the operator paying.
     """
+    from app.services.agent_llm import (
+        resolve_advisor_atlas_model,
+        resolve_advisor_atlas_vision_model,
+    )
+
+    atlas_provider, atlas_model = resolve_advisor_atlas_model(settings)
+    vision_provider, vision_model = resolve_advisor_atlas_vision_model(settings)
     problems: list = []
     configured = [
         (getattr(settings, "openrouter_free_model", None), "openrouter",
          "OPENROUTER_FREE_MODEL"),
-        (getattr(settings, "advisor_atlas_vision_model", None), "glm",
-         "ADVISOR_ATLAS_GLM_MODEL"),
+        (atlas_model, atlas_provider, "ADVISOR_ATLAS_MODEL"),
+        (vision_model, vision_provider, "ADVISOR_ATLAS_VISION_MODEL"),
     ]
     for model_id, provider, env_var in configured:
         if not model_id:

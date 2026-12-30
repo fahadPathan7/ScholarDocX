@@ -17,6 +17,10 @@ import math
 from typing import Any
 
 from app.services import ai_tokens
+from app.services.agent_llm import (
+    resolve_advisor_atlas_model,
+    resolve_advisor_atlas_vision_model,
+)
 from app.services.advisor_atlas.openalex import METERED_CALL_COST_RATIO
 from app.services.advisor_atlas.research_pipeline import (
     DEEP_DISCOVERY_LIMIT,
@@ -89,32 +93,36 @@ def estimate_run_cost(session, settings, mode: str) -> dict[str, Any]:
     tavily_usd = ai_tokens.get_tavily_call_cost_usd(session)
     openalex_search_usd = ai_tokens.get_openalex_call_cost_usd(session)
     openalex_list_usd = openalex_search_usd * METERED_CALL_COST_RATIO.get("list", 0.1)
-    glm_model = settings.advisor_atlas_glm_model
-    vision_model = settings.advisor_atlas_vision_model
+    text_provider, text_model = resolve_advisor_atlas_model(settings)
+    vision_provider, vision_model = resolve_advisor_atlas_vision_model(settings)
 
     vision_usd = _call_usd(
-        session, vision_model, VISION_MAX_INPUT_TOKENS, VISION_MAX_OUTPUT_TOKENS, "glm"
+        session,
+        vision_model,
+        VISION_MAX_INPUT_TOKENS,
+        VISION_MAX_OUTPUT_TOKENS,
+        vision_provider,
     )
     specialist_usd = _call_usd(
         session,
-        glm_model,
+        text_model,
         SPECIALIST_MAX_INPUT_TOKENS,
         SPECIALIST_MAX_OUTPUT_TOKENS,
-        "glm",
+        text_provider,
     )
     synthesis_usd = _call_usd(
         session,
-        glm_model,
+        text_model,
         SYNTHESIS_MAX_INPUT_TOKENS,
         SYNTHESIS_MAX_OUTPUT_TOKENS,
-        "glm",
+        text_provider,
     )
     unit_mapper_usd = _call_usd(
         session,
-        glm_model,
+        text_model,
         UNIT_MAPPER_MAX_INPUT_TOKENS,
         UNIT_MAPPER_MAX_OUTPUT_TOKENS,
-        "glm",
+        text_provider,
     )
 
     screening_usd = (

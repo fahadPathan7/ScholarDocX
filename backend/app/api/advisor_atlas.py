@@ -209,7 +209,10 @@ async def create_run(
         )
 
     from app.api.routes import verify_model_permission
-    verify_model_permission(settings.advisor_atlas_glm_model, user, store.db)
+    from app.services.agent_llm import format_model_spec, resolve_advisor_atlas_model
+
+    atlas_provider, atlas_model = resolve_advisor_atlas_model(settings)
+    verify_model_permission(format_model_spec(atlas_provider, atlas_model), user, store.db)
 
     run = service.repository.create_run(
         str(user["id"]),

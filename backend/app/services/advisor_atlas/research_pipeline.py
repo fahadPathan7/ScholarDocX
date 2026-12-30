@@ -11,6 +11,7 @@ from app.services.advisor_atlas.crawler import (
     canonicalize_url,
     is_visual_url,
 )
+from app.services.agent_llm import AgentLLMClient
 from app.services.advisor_atlas.professor_research import (
     discover_profile_links,
     linked_professor_targets,
@@ -191,7 +192,7 @@ async def gather_visual_evidence(
     candidate_name: str,
     usage: dict[str, Any],
 ) -> list[dict[str, Any]]:
-    if not ai_service.settings.glm_api_key:
+    if not AgentLLMClient(ai_service).is_vision_configured():
         return []
     enriched: list[dict[str, Any]] = []
     for source in (item for item in sources if is_visual_url(item.get("url", ""))):

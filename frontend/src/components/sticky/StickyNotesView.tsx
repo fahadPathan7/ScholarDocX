@@ -134,12 +134,17 @@ export function StickyNotesView({
         } else {
           const created = await api.post<RecordMap>("/sticky_notes", { data });
           setNotes((current) => [created, ...current]);
-          // Switch into editing the note that was just made, so autosave takes
-          // over and a second Save does not create a duplicate.
-          setEditingNote(created);
           await notify("sticky_note_create", { sheetName: data.title });
-          setSaveState("saved");
           onToast("Sticky note created.");
+          if (!auto) {
+            setComposerOpen(false);
+            setEditingNote(null);
+            setDraft(emptyDraft);
+            setSaveState("idle");
+          } else {
+            setEditingNote(created);
+            setSaveState("saved");
+          }
         }
       } catch (error) {
         setSaveState("idle");

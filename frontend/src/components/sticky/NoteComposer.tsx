@@ -369,12 +369,14 @@ export function NoteComposer({
         <div className="modal-footer sticky-composer-footer">
           <span className="sticky-hint">Ctrl+Enter saves · Esc closes</span>
           <div className="sticky-composer-actions">
-            <button className="secondary" type="button" onClick={onClose}>
-              {editing ? "Done" : "Cancel"}
-            </button>
+            {!editing && (
+              <button className="secondary" type="button" onClick={onClose}>
+                Cancel
+              </button>
+            )}
             <button className="primary" type="submit" disabled={draftIsEmpty(draft)}>
               {editing ? <Check size={16} /> : <Plus size={16} />}
-              {editing ? "Save note" : "Create note"}
+              {editing ? "Done" : "Create note"}
             </button>
           </div>
         </div>

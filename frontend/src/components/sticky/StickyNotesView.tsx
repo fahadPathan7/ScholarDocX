@@ -127,10 +127,17 @@ export function StickyNotesView({
         if (editingNote) {
           const saved = await api.patch<RecordMap>(`/sticky_notes/${editingNote.id}`, { data });
           setNotes((current) => current.map((note) => (note.id === editingNote.id ? { ...note, ...saved } : note)));
-          setEditingNote((current) => (current ? { ...current, ...saved } : current));
           if (editingNote.pinned_to_dashboard) emitDashboardChanged();
-          if (!auto) await notify("sticky_note_update", { sheetName: data.title });
-          setSaveState("saved");
+          if (!auto) {
+            await notify("sticky_note_update", { sheetName: data.title });
+            setComposerOpen(false);
+            setEditingNote(null);
+            setDraft(emptyDraft);
+            setSaveState("idle");
+          } else {
+            setEditingNote((current) => (current ? { ...current, ...saved } : current));
+            setSaveState("saved");
+          }
         } else {
           const created = await api.post<RecordMap>("/sticky_notes", { data });
           setNotes((current) => [created, ...current]);

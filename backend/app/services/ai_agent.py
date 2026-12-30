@@ -25,9 +25,10 @@ from __future__ import annotations
 import json
 import logging
 from datetime import date
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal, TypedDict
 
 from fastapi import HTTPException
+from langgraph.graph import END, START, StateGraph
 
 from app.services.ai import AiService, PROVIDER_FAILURE_MODES
 from app.services.ai_actions_analyze import serialize_results_for_analysis
@@ -224,46 +225,68 @@ def _answer(message: str) -> dict[str, Any]:
     return {"status": "answered", "message": message, "missing": [], "actions": []}
 
 
-async def run_agent_turn(
+class AgentState(TypedDict):
+    """LangGraph state for one Lumi workspace turn (SCHOLARDOCX-0260)."""
+
+    messages: list[dict[str, Any]]
+    step: int
+    pending_tool_calls: list[dict[str, Any]]
+    terminal_result: dict[str, Any] | None
+    fallback_to_legacy: bool
+
+
+def build_agent_graph(
     svc: "AiActionService",
-    message: str,
     *,
-    history: list[dict] | None,
-    context: str,
+    ai: AiService,
     model: str | None,
     user: dict | None,
     session,
-) -> dict[str, Any] | None:
-    """Run one user message through the tool loop.
+):
+    """Compile the bounded LangGraph StateGraph for one Lumi turn."""
 
-    Returns a plan-shaped dict (``answered`` / ``needs_confirmation``), or
-    ``None`` when the very first model call fails, so the caller can fall back
-    to the single-shot planner (e.g. a model that rejects ``tools``).
-    """
-    ai = AiService(svc.settings, user=user, session=session)
-    messages: list[dict[str, Any]] = [
-        {"role": "system", "content": build_agent_system_prompt(svc, message, context)},
-        *_history_messages(history),
-        {"role": "user", "content": message},
-    ]
-
-    for step in range(MAX_AGENT_STEPS):
+    async def call_model(state: AgentState) -> dict[str, Any]:
+        step = state["step"]
         response = await ai.chat_with_tools(
-            messages, AGENT_TOOLS, model=model, request_label="agent_step"
+            state["messages"], AGENT_TOOLS, model=model, request_label="agent_step"
         )
+        next_step = step + 1
         if response.get("mode") in PROVIDER_FAILURE_MODES:
             if step == 0:
-                return None
-            return _answer("I couldn't finish that just now. Please try again in a moment.")
+                return {
+                    "step": next_step,
+                    "pending_tool_calls": [],
+                    "fallback_to_legacy": True,
+                    "terminal_result": None,
+                }
+            return {
+                "step": next_step,
+                "pending_tool_calls": [],
+                "terminal_result": _answer(
+                    "I couldn't finish that just now. Please try again in a moment."
+                ),
+            }
 
         calls = response.get("tool_calls") or []
         if not calls:
             text = str(response.get("content") or "").strip()
             if not text and step == 0:
-                return None
-            return _answer(text or "Done looking. Tell me what you'd like to do next.")
+                return {
+                    "step": next_step,
+                    "pending_tool_calls": [],
+                    "fallback_to_legacy": True,
+                    "terminal_result": None,
+                }
+            return {
+                "step": next_step,
+                "pending_tool_calls": [],
+                "terminal_result": _answer(
+                    text or "Done looking. Tell me what you'd like to do next."
+                ),
+            }
 
-        messages.append(
+        updated_messages = [
+            *state["messages"],
             {
                 "role": "assistant",
                 "content": response.get("content") or None,
@@ -275,11 +298,19 @@ async def run_agent_turn(
                     }
                     for call in calls
                 ],
-            }
-        )
+            },
+        ]
+        return {
+            "messages": updated_messages,
+            "step": next_step,
+            "pending_tool_calls": calls,
+            "terminal_result": None,
+        }
 
+    def execute_tools(state: AgentState) -> dict[str, Any]:
+        updated_messages = list(state["messages"])
         proposal: dict | None = None
-        for call in calls:
+        for call in state["pending_tool_calls"]:
             args = _parse_arguments(call.get("arguments"))
             if call["name"] == "run_read_action":
                 result = run_read(svc, args, user=user, session=session)
@@ -288,21 +319,105 @@ async def run_agent_turn(
                 if plan is not None:
                     proposal = plan
             elif call["name"] == "propose_changes":
-                result = _tool_error("Only one proposal per turn; it is already shown to the user.")
+                result = _tool_error(
+                    "Only one proposal per turn; it is already shown to the user."
+                )
             else:
                 result = _tool_error(f"Unknown tool '{call['name']}'.")
-            messages.append(
+            updated_messages.append(
                 {
                     "role": "tool",
                     "tool_call_id": call["id"],
                     "content": json.dumps(result, ensure_ascii=True)[:MAX_TOOL_RESULT_CHARS],
                 }
             )
-        if proposal is not None:
-            return proposal
 
-    logger.info("Agent turn hit the %s-step cap", MAX_AGENT_STEPS)
-    return _answer(
-        "That needed more steps than I can take in one go. Could you narrow it down, "
-        "for example to one sheet?"
+        if proposal is not None:
+            return {
+                "messages": updated_messages,
+                "pending_tool_calls": [],
+                "terminal_result": proposal,
+            }
+
+        if state["step"] >= MAX_AGENT_STEPS:
+            logger.info("Agent turn hit the %s-step cap", MAX_AGENT_STEPS)
+            return {
+                "messages": updated_messages,
+                "pending_tool_calls": [],
+                "terminal_result": _answer(
+                    "That needed more steps than I can take in one go. Could you narrow it down, "
+                    "for example to one sheet?"
+                ),
+            }
+
+        return {
+            "messages": updated_messages,
+            "pending_tool_calls": [],
+            "terminal_result": None,
+        }
+
+    def route_after_model(state: AgentState) -> Literal["execute_tools", "__end__"]:
+        if state.get("fallback_to_legacy") or state.get("terminal_result") is not None:
+            return END
+        if state.get("pending_tool_calls"):
+            return "execute_tools"
+        return END
+
+    def route_after_tools(state: AgentState) -> Literal["call_model", "__end__"]:
+        if state.get("terminal_result") is not None:
+            return END
+        return "call_model"
+
+    graph = StateGraph(AgentState)
+    graph.add_node("call_model", call_model)
+    graph.add_node("execute_tools", execute_tools)
+    graph.add_edge(START, "call_model")
+    graph.add_conditional_edges(
+        "call_model",
+        route_after_model,
+        {"execute_tools": "execute_tools", END: END},
     )
+    graph.add_conditional_edges(
+        "execute_tools",
+        route_after_tools,
+        {"call_model": "call_model", END: END},
+    )
+    return graph.compile()
+
+
+async def run_agent_turn(
+    svc: "AiActionService",
+    message: str,
+    *,
+    history: list[dict] | None,
+    context: str,
+    model: str | None,
+    user: dict | None,
+    session,
+) -> dict[str, Any] | None:
+    """Run one user message through the LangGraph tool loop.
+
+    Returns a plan-shaped dict (``answered`` / ``needs_confirmation``), or
+    ``None`` when the very first model call fails, so the caller can fall back
+    to the single-shot planner (e.g. a model that rejects ``tools``).
+    """
+    ai = AiService(svc.settings, user=user, session=session)
+    initial_state: AgentState = {
+        "messages": [
+            {"role": "system", "content": build_agent_system_prompt(svc, message, context)},
+            *_history_messages(history),
+            {"role": "user", "content": message},
+        ],
+        "step": 0,
+        "pending_tool_calls": [],
+        "terminal_result": None,
+        "fallback_to_legacy": False,
+    }
+    compiled = build_agent_graph(svc, ai=ai, model=model, user=user, session=session)
+    final_state = await compiled.ainvoke(
+        initial_state,
+        config={"recursion_limit": MAX_AGENT_STEPS * 2 + 4},
+    )
+    if final_state.get("fallback_to_legacy"):
+        return None
+    return final_state.get("terminal_result")

@@ -18,7 +18,8 @@ billed" is a requirement, not evidence: verify at the call site.
 Layout (provider HTTP lives in a private method of the owning service; billing lives one level up where the user and session are known):
 
 ```text
-services/ai.py                         AiService: chat/research/summarize for GLM, Gemini, Groq, Mistral
+services/ai.py                         AiService: chat/research/summarize/tools for GLM, Gemini, Groq, Mistral
+services/agent_llm.py                  AgentLLMClient: provider-agnostic text/tool/vision facade for agents (SCHOLARDOCX-0260)
 services/ai_tokens.py                  billing for every provider
 services/brave_search_service.py       Brave (Scholarship Hunt)
 services/deep_hunt_query_planner.py    OpenRouter planner and relevance filter
@@ -51,7 +52,7 @@ Routing and synthesis prompts stay separate. Provider-error and local-fallback r
 ## Agentic actions (tool loop, confirm, execute)
 
 1. The frontend sends a workspace request to `/ai/actions/plan` (gates: `can_use_agents` and the provider's `can_use_<provider>`). It also routes there any reply to an agent turn (`follow_up: true`, which skips the backend's action-word gate) and sends the last 10 turns as structured `history` (SCHOLARDOCX-0255).
-2. **Tool loop** (`ai_agent.run_agent_turn`, first choice when a provider is configured): up to `MAX_AGENT_STEPS` (5) tool-calling model calls via `AiService.chat_with_tools` (OpenAI-compatible; Gemini via its OpenAI-compatible endpoint), each one billed like `chat`. Two tools:
+2. **Tool loop** (`ai_agent.run_agent_turn`, LangGraph `StateGraph` since SCHOLARDOCX-0260, first choice when a provider is configured): up to `MAX_AGENT_STEPS` (5) tool-calling model calls via `AgentLLMClient` -> `AiService.chat_with_tools` (OpenAI-compatible; Gemini via its OpenAI-compatible endpoint), each one billed like `chat`. Two tools:
    - `run_read_action`: one catalog READ action, normalized and executed immediately; bounded results (`serialize_results_for_analysis`) go back to the model. A write sent here is refused.
    - `propose_changes`: the only route to a write. Normalized with the planner's normalizers; missing fields go back to the model as a tool error. A valid proposal ends the turn as `needs_confirmation` (Confirm/Cancel). Writes never run inside the loop.
    A text reply ends the turn as `answered`. If the first call fails (e.g. a model that rejects `tools`), the single-shot planner below runs instead.
@@ -76,9 +77,9 @@ The sheet Ask AI menu (`frontend/src/components/sheet/askAiPrompts.ts`, `AskAiMe
 
 So each preset is scoped to one row, one column, a small selected set, or a backend-computed column scan (`get_deadlines`, `analyze_sheet`, `filter_rows`, `get_column_values` run over the full row set and are accurate at any size). Every preset tells the model to say what is missing instead of guessing (planner Parsing Rule 18). For auto-executed read-only plans, `AiActionService.analyze_results` makes a second call (`max_tokens=2048`) over results bounded by `serialize_results_for_analysis` (about 150-200 rows, 12k chars, 120-char cells, with a `truncated` flag) and the analyst prompt must state truncation or insufficient data plainly.
 
-## Scholarship Hunt (`scholarship_deep_hunt.py`)
+## Scholarship Hunt (`scholarship_deep_hunt.py`, `scholarship_deep_hunt_graph.py`)
 
-One natural-language goal runs the whole pipeline; there is no depth knob and one search surface. Gate: `can_use_scholarship_hunt` (Pro/Max); rate limit `scholarship_deep_hunt_run` (5 runs per 10 minutes).
+One natural-language goal runs the whole pipeline (orchestrated via a LangGraph `StateGraph` in `scholarship_deep_hunt_graph.py`, SCHOLARDOCX-0260); there is no depth knob and one search surface. Gate: `can_use_scholarship_hunt` (Pro/Max); rate limit `scholarship_deep_hunt_run` (5 runs per 10 minutes).
 
 1. **Plan queries**: `DeepHuntQueryPlanner.plan` (one OpenRouter call) makes 3-4 diverse, acronym-expanded queries plus `field_synonyms`; deterministic fallback on error.
 2. **Brave search**: `SEARCH_PASSES=4` x `MAX_RESULTS_PER_PASS=4` = at most 16 raw hits (every planner query is searched; same worst-case cost as the old 2 x 8, owner decision SCHOLARDOCX-0256), de-duplicated by canonical URL, with no recency (`freshness`) restriction: official programme pages are long-lived. A failed pass returns no hits instead of failing the run. `BraveSearchService` is a thin adapter returning the 9-key card contract (`article_id, title, link, source_name, pubDate, image_url, description, country, _search_score`; the score derives from rank).
@@ -96,7 +97,7 @@ Transparency: before submitting, the UI shows the cost ceiling ("Up to N sources
 
 ## Advisor Atlas
 
-Tavily finds targeted public sources; GLM (default GLM-5.3 since SCHOLARDOCX-0252, override `ADVISOR_ATLAS_GLM_MODEL`) does bounded structured extraction, fit analysis, dossiers, and next-action guidance. Gate: `can_use_advisor_atlas`. Metering is per provider call (GLM chat and vision, OpenAlex, Tavily); there is no monthly run count or flat run fee. Background runs load the user with `load_user_dict`; out-of-credits raises `OutOfTokens` and stops the run.
+Tavily finds targeted public sources; any configured chat/vision provider via `AgentLLMClient` (`ADVISOR_ATLAS_MODEL`, backward-compatible fallback `ADVISOR_ATLAS_GLM_MODEL`, default GLM-5.3 since SCHOLARDOCX-0252; vision via `ADVISOR_ATLAS_VISION_MODEL`, SCHOLARDOCX-0260) does bounded structured extraction, fit analysis, dossiers, and next-action guidance. Run orchestration uses a LangGraph `StateGraph` (`advisor_atlas/graph.py`) while keeping existing Postgres run persistence (`AdvisorAtlasRepository`). Gate: `can_use_advisor_atlas`. Metering is per provider call (LLM chat and vision, OpenAlex, Tavily); there is no monthly run count or flat run fee. Background runs load the user with `load_user_dict`; out-of-credits raises `OutOfTokens` and stops the run.
 
 - **Individual-professor research** uses eight tagged search passes (identity, profiles, research/lab, publications, scholarly metrics, funding, recruitment, recent news), merged by URL keeping the strongest content. High-value official, lab, scholarly, and grant pages are crawled selectively; a verified professor page may trigger one bounded linked-page crawl. Everything respects public-URL, robots, size, and content-type controls. Source normalization (`canonicalize_url`) keeps content-selecting query parameters (`profile.php?id=42`) and drops only tracking ones (`utm_*`, `fbclid`, ...); Google Scholar keeps only its identity `user` parameter (SCHOLARDOCX-0251). Generic Scholar search pages are not professor profiles; Google Scholar restrictions are never bypassed. Directory harvesting (`faculty_candidates`) accepts only same-site links whose path has a faculty hint token; a generic "View profile" link takes its name from the preceding card heading.
 - **Analysis** may use several GLM calls (specialist passes, then a schema-validated synthesis; explicit operation labels for logs). Deterministic identity reconciliation runs afterwards (section extraction, name-matched email, profile ownership, publication authorship) and overrides conflicting generated values. AI output must validate against the schema and cite source IDs; unsupported claims are removed or marked unknown.

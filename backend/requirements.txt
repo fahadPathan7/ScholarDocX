@@ -24,3 +24,7 @@ pdfplumber>=0.11.0
 # Remote MCP server for connected apps (SCHOLARDOCX-0258). 1.27.2 imports under the
 # current pydantic and next to the pinned FastAPI/Starlette; it needs PyJWT>=2.10.1.
 mcp==1.27.2
+# Lightweight LangGraph state-graph orchestration for Lumi, Advisor Atlas, and
+# Scholarship Deep Hunt (SCHOLARDOCX-0260). Intentionally excludes heavy
+# `langchain` / `langchain-community` packages to fit Render's 512 MB free tier.
+langgraph>=0.3.0,<1.0

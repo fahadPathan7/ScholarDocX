@@ -16,10 +16,11 @@ from app.services.advisor_atlas.analysis import (
     FUNDING_SIGNAL,
     RECRUIT_OPEN,
     analyze_professor_specialists,
-    analyze_with_glm,
+    analyze_with_llm,
     deterministic_analysis,
-    map_related_units_with_glm,
+    map_related_units_with_llm,
 )
+from app.services.advisor_atlas.graph import run_advisor_atlas_graph
 from app.services.advisor_atlas.crawler import (
     PublicCrawler,
     canonicalize_url,
@@ -102,106 +103,7 @@ class AdvisorAtlasService:
             self.ai_service.set_billing(
                 load_user_dict(user_id, billing_session), billing_session
             )
-            self.repository.update_run(
-                run_id,
-                status="running",
-                current_stage="resolving",
-                started_at=datetime.now(timezone.utc).isoformat(),
-                progress_json={"completed": 0, "total": None, "message": "Resolving the institution and search scope"},
-            )
-            discovery_usage = self._new_usage()
-            candidates, discovery_sources = await self._discover_candidates(run, discovery_usage)
-            if self.repository.is_cancelled(run_id):
-                return
-            if not candidates:
-                raise ValueError(
-                    "No professor candidates were discovered. Add an official department URL or use Focused Dossier with a professor name."
-                )
-
-            max_candidates = 80
-            candidates = candidates[:max_candidates]
-            self.repository.update_run(
-                run_id,
-                current_stage="profiles",
-                progress_json={
-                    "completed": 0,
-                    "total": len(candidates),
-                    "message": f"Building {len(candidates)} evidence-backed advisor dossiers",
-                },
-            )
-
-            completed = 0
-            semaphore = asyncio.Semaphore(SCREENING_CONCURRENCY)
-
-            async def screen_one(candidate: dict[str, Any]) -> None:
-                nonlocal completed
-                async with semaphore:
-                    if self.repository.is_cancelled(run_id):
-                        return
-                    try:
-                        await self._process_candidate(
-                            run,
-                            user_id,
-                            candidate,
-                            discovery_sources,
-                            deep=run["mode"] == "professor",
-                        )
-                    except ai_tokens.OutOfTokens:
-                        # SCHOLARDOCX-0204 (L5): running out of credits is not a
-                        # per-candidate failure to log and move past — every
-                        # remaining candidate would issue more billable searches
-                        # the user cannot pay for. Fail the run.
-                        raise
-                    except Exception:
-                        # One candidate must not sink a whole Discovery run; a
-                        # Professor run has exactly one candidate, so its
-                        # failure is the run's failure.
-                        if run["mode"] == "professor":
-                            raise
-                        logger.exception(
-                            "Candidate screening failed for %s",
-                            candidate.get("display_name"),
-                        )
-                    completed += 1
-                    self.repository.update_run(
-                        run_id,
-                        current_stage="matching",
-                        progress_json={
-                            "completed": completed,
-                            "total": len(candidates),
-                            "message": f"Completed {candidate['display_name']}",
-                        },
-                    )
-
-            await asyncio.gather(
-                *(asyncio.create_task(screen_one(candidate)) for candidate in candidates)
-            )
-            if self.repository.is_cancelled(run_id):
-                return
-
-            if run["mode"] != "professor":
-                await self._deep_research_discovery(run, run_id, user_id, discovery_sources)
-                if self.repository.is_cancelled(run_id):
-                    return
-
-            run_result = self.repository.get_run(run_id, user_id)
-            action_center = build_discovery_action_center(
-                run_result["candidates"],
-                discovery_sources,
-                run,
-            )
-            self.repository.update_run(
-                run_id,
-                status="completed",
-                current_stage="completed",
-                completed_at=datetime.now(timezone.utc).isoformat(),
-                action_center_json=action_center,
-                progress_json={
-                    "completed": completed,
-                    "total": len(candidates),
-                    "message": "Advisor Atlas is ready",
-                },
-            )
+            await run_advisor_atlas_graph(self, run, run_id, user_id)
         except Exception as exc:
             logger.exception("Advisor Atlas run %s failed", run_id)
             if not self.repository.is_cancelled(run_id):
@@ -346,7 +248,7 @@ class AdvisorAtlasService:
                 field: str,
                 observed: list[str],
             ) -> list[dict[str, Any]] | None:
-                return await map_related_units_with_glm(
+                return await map_related_units_with_llm(
                     self.ai_service,
                     university,
                     field,
@@ -483,7 +385,7 @@ class AdvisorAtlasService:
             if deep
             else {}
         )
-        analysis = await analyze_with_glm(
+        analysis = await analyze_with_llm(
             self.ai_service,
             candidate,
             candidate_sources,

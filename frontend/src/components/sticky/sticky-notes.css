@@ -201,14 +201,15 @@
 .sticky-card-grid {
   columns: 260px;
   column-gap: 20px;
-  padding: 0 24px 4px;
+  padding: 12px 24px 12px;
 }
 
 .sticky-card-grid > * {
   /* Without this a card can be split across a column boundary mid-sentence. */
   break-inside: avoid;
+  page-break-inside: avoid;
   margin-bottom: 20px;
-  display: block;
+  display: inline-block;
   width: 100%;
 }
 
@@ -237,18 +238,20 @@
 }
 
 .sticky-card::before {
-  background: rgba(255, 255, 255, 0.6);
-  border: 1px solid rgba(255, 255, 255, 0.8);
+  background: rgba(255, 255, 255, 0.58);
+  border: 1px solid rgba(255, 255, 255, 0.78);
   border-radius: 2px;
   content: "";
-  height: 26px;
+  height: 18px;
   left: 50%;
   position: absolute;
-  top: -8px;
+  top: 0;
   transform: translateX(-50%) rotate(-2deg);
-  width: 90px;
-  /* Sit above the card face but below the hover actions (z-index 2) so the
-     tape never crosses the buttons. */
+  width: 84px;
+  pointer-events: none;
+  /* Kept flush inside the card's top edge (top: 0, not negative) so Chromium's
+     CSS multi-column layout never fragments the tape onto the bottom of the
+     preceding column. */
   z-index: 1;
 }
 

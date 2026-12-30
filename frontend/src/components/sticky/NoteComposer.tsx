@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CalendarClock, Check, CheckSquare2, Eye, ListChecks, Palette, PenTool, Plus, Trash2, X } from "lucide-react";
+import { CalendarClock, Check, CheckSquare2, Eye, ListChecks, Loader2, Palette, PenTool, Plus, Trash2, X } from "lucide-react";
 import { Modal } from "../Modal";
 import { SketchCanvas } from "./SketchCanvas";
 import { TagInput } from "./TagInput";
@@ -133,6 +133,7 @@ export function NoteComposer({
   onClose: () => void;
 }) {
   const [itemText, setItemText] = useState("");
+  const isSaving = saveState === "saving";
   const set = (patch: Partial<NoteDraft>) => onChange({ ...draft, ...patch });
 
   // Autosave: only for an existing note, and only once something changed.
@@ -149,12 +150,12 @@ export function NoteComposer({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-      if ((event.ctrlKey || event.metaKey) && event.key === "Enter") onSave(draft);
+      if (event.key === "Escape" && !isSaving) onClose();
+      if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && !isSaving) onSave(draft);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, onSave, draft]);
+  }, [onClose, onSave, draft, isSaving]);
 
   const addItem = () => {
     const text = itemText.trim();
@@ -173,6 +174,7 @@ export function NoteComposer({
         onClick={(event) => event.stopPropagation()}
         onSubmit={(event) => {
           event.preventDefault();
+          if (isSaving) return;
           onSave(draft);
         }}
       >
@@ -370,13 +372,13 @@ export function NoteComposer({
           <span className="sticky-hint">Ctrl+Enter saves · Esc closes</span>
           <div className="sticky-composer-actions">
             {!editing && (
-              <button className="secondary" type="button" onClick={onClose}>
+              <button className="secondary" type="button" onClick={onClose} disabled={isSaving}>
                 Cancel
               </button>
             )}
-            <button className="primary" type="submit" disabled={draftIsEmpty(draft)}>
-              {editing ? <Check size={16} /> : <Plus size={16} />}
-              {editing ? "Done" : "Create note"}
+            <button className="primary" type="submit" disabled={draftIsEmpty(draft) || isSaving}>
+              {isSaving ? <Loader2 size={16} className="icon-spin" /> : editing ? <Check size={16} /> : <Plus size={16} />}
+              {isSaving ? (editing ? "Saving..." : "Creating...") : (editing ? "Done" : "Create note")}
             </button>
           </div>
         </div>

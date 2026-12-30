@@ -1,6 +1,6 @@
 # ScholarDocX
 
-A private workspace for Master's and PhD applicants to track applications, deadlines, and documents alongside AI agents that find advisors, hunt scholarships, and analyze research papers.
+A private workspace for Bachelor's, Master's, and PhD applicants to track applications, deadlines, and documents alongside AI agents that find advisors, hunt scholarships, and analyze research papers.
 
 Live at **[scholardocx.onrender.com](https://scholardocx.onrender.com)** · React + FastAPI + LangGraph + PostgreSQL (`pgvector`)
 

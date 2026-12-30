@@ -63,6 +63,8 @@ from app.services.research_paper_processing import PaperProcessingMixin
 from app.services.research_paper_estimates import CostEstimateMixin
 from app.services.research_paper_analyses import SavedAnalysesMixin
 
+logger = logging.getLogger(__name__)
+
 
 class ResearchPaperService(
     PaperTextMixin,
@@ -647,6 +649,7 @@ class ResearchPaperService(
                     override_system_prompt=system_instruction,
                     request_label="research_paper_analysis",
                     model=model_arg,
+                    enforce_model_active=False,
                 )
             except UsageLimitExceeded as exc:
                 # SCHOLARDOCX-0253: an admin deactivating one model in the

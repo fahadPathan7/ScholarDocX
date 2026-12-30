@@ -172,6 +172,7 @@ class AgentLLMClient:
         model: str | None = None,
         max_tokens: int | None = None,
         request_label: str = "agent_completion",
+        enforce_model_active: bool = False,
     ) -> dict[str, Any]:
         """Run a billed text completion on any configured provider."""
         provider, model_name = self.resolve_model(model)
@@ -179,6 +180,7 @@ class AgentLLMClient:
             "model": format_model_spec(provider, model_name),
             "override_system_prompt": system_prompt,
             "request_label": request_label,
+            "enforce_model_active": enforce_model_active,
         }
         if max_tokens is not None:
             kwargs["max_tokens"] = max_tokens

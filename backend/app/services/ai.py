@@ -242,8 +242,9 @@ class AiService:
         web_search_max_results: int = None,
         web_search_max_chars: int = None,
         request_label: str = None,
+        enforce_model_active: bool = True,
     ) -> dict:
-        candidates = self._candidate_models(model)
+        candidates = self._candidate_models(model, enforce_model_active=enforce_model_active)
         if not candidates:
             return {
                 "mode": "local-fallback",
@@ -607,15 +608,20 @@ class AiService:
 
 
 
-    def _candidate_models(self, model: str = None) -> list[dict[str, str]]:
+    def _candidate_models(
+        self, model: str = None, *, enforce_model_active: bool = True
+    ) -> list[dict[str, str]]:
         model_choice = (model or "").strip()
         if model_choice:
             provider, model_name = self._parse_model_choice(model_choice)
             if not self._provider_configured(provider):
                 return []
                 
-            # Enforce is_active constraint if we have a billing session
-            if self._billing_session:
+            # Enforce is_active constraint for user-selected chat models;
+            # internal feature-gated pipelines (Advisor Atlas, Research Expert)
+            # pass enforce_model_active=False because access is controlled by
+            # their feature role limit + credits, not chat model permissions.
+            if enforce_model_active and self._billing_session:
                 from sqlalchemy import text
                 from app.auth.limits import UsageLimitExceeded
                 row = self._billing_session.execute(

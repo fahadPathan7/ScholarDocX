@@ -6,8 +6,9 @@ import {
   notificationPreferenceTabs,
   normalizeNotificationSettings
 } from "../config/notificationLabels";
-import { Bell, Route, FileText, Database, PencilLine, MessageCircle, BellRing, Settings, ShieldCheck, User, Zap, Bot, ExternalLink, X, ChevronRight, LogOut, Edit2, Plus, Image as ImageIcon, Check, CheckCircle2, FolderOpen, Globe, Mail, Save, Sparkles, Crown, Star, Leaf } from "lucide-react";
+import { Bell, Route, FileText, Database, PencilLine, MessageCircle, BellRing, Settings, ShieldCheck, User, Zap, Bot, ExternalLink, X, ChevronRight, LogOut, Edit2, Plus, Image as ImageIcon, Check, CheckCircle2, FolderOpen, Globe, Mail, Save, Sparkles, Crown, Star, Leaf, Plug } from "lucide-react";
 import { AiTokenWidget } from "./AiTokenWidget";
+import { ConnectedAppsCard } from "./connected-apps/ConnectedAppsCard";
 import { api, RecordMap } from "../lib/api";
 import { AVATAR_OPTIONS, avatarImageSrc, getAvatarById } from "../data/avatars";
 import { useAuth } from "../contexts/AuthContext";
@@ -525,6 +526,8 @@ export function ProfileView({
               </button>
             </div>
           </div>
+
+          <ConnectedAppsCard onToast={onToast} onViewPlans={onViewPlans} refreshTrigger={refreshTrigger} />
         </div>
 
         {/* Right Column */}
@@ -608,12 +611,12 @@ export function ProfileView({
                   </div>
                   <AiTokenWidget interactive={false} />
                 </button>
-                <button onClick={onViewPlans} className="profile-action-row" type="button">
+                <button onClick={onViewPlans} className="profile-action-row profile-action-row--primary" data-tone={planStatus} type="button">
                   <div className="profile-action-content">
-                    <Sparkles size={16} className={planCardTone.iconClass} />
+                    <Sparkles size={16} />
                     {planStatus === "expired" ? "Renew or Change Plan" : planStatus === "warning" ? "Review Renewal Options" : "View Subscription Plans"}
                   </div>
-                  <ChevronRight size={16} className={`profile-action-chevron ${planCardTone.iconClass}`} />
+                  <ChevronRight size={16} className="profile-action-chevron" />
                 </button>
                 {user?.polar_subscription_id && (
                   <button onClick={handleManagePolarPortal} className="profile-action-row" type="button">
@@ -955,7 +958,7 @@ export function ProfileView({
                 })}
               </div>
               {(notificationPreferenceTabs.find((tab) => tab.id === activeNotificationTab)?.categories || []).map((category) => {
-                const iconMap: Record<string, any> = { Route, FileText, Database, PencilLine, MessageCircle, Bell };
+                const iconMap: Record<string, any> = { Route, FileText, Database, PencilLine, MessageCircle, Bell, Plug };
                 const IconComponent = iconMap[category.icon] || FileText;
                 const selectableKeys = category.settings.filter((setting) => !isNotificationSettingLocked(setting.key));
                 const allSelected = selectableKeys.length > 0 && selectableKeys.every((s) => notificationSettings[s.key]);

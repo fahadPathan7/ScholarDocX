@@ -41,6 +41,12 @@ export function HeroSection() {
           </a>
         </div>
 
+        <a href="#mcp" className="lp-hero-mcp-link">
+          <span className="lp-hero-mcp-new">New</span>
+          Connect Claude Code, Cursor or VS Code with MCP
+          <ArrowRight size={14} />
+        </a>
+
         <p className="lp-hero-trust">
           <span>No credit card required</span>
           <span className="lp-hero-trust-dot" aria-hidden="true" />

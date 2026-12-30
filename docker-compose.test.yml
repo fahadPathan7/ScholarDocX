@@ -21,16 +21,16 @@ services:
     # Enable pgvector on first boot (the image ships it but does not create it
     # in POSTGRES_DB). SCHOLARDOCX-0209 could not verify this because Docker
     # never came up; hit for real during SCHOLARDOCX-0222 test runs.
+    # (A single volumes list: two `volumes:` keys made the file invalid YAML.)
     volumes:
       - ./scripts/test-db-init:/docker-entrypoint-initdb.d:ro
+      - test-db-data:/var/lib/postgresql/data
     # pytest-xdist (-n auto in pytest.ini) spawns one worker per CPU core,
     # each holding its own SQLAlchemy engine pool (pool_size=10 + overflow=10
     # = up to 20 conns per worker). The default max_connections=100 can be
     # exhausted under parallelism on multi-core machines, surfacing as a
     # flaky "too many connections". 300 leaves comfortable headroom.
     command: postgres -c max_connections=300
-    volumes:
-      - test-db-data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d scholardocx_test"]
       interval: 2s

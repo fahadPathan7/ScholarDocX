@@ -335,6 +335,34 @@ carry history.
 Rationale: the same rules were restated in several files and had drifted; shorter entry files cost
 fewer tokens on every task and leave nothing to contradict.
 
+## BD-014: Users May Connect Their Own AI App To Their Workspace (SCHOLARDOCX-0258)
+
+Status: Accepted
+
+Decision: a user whose plan includes `can_use_mcp` (basic, pro, max; off for free and for admin
+roles) can create revocable access keys that let an external AI app (Claude Code, Cursor, VS Code)
+read their own workspace and *suggest* changes. Every suggestion waits for the user's confirmation
+inside ScholarDocX. ScholarDocX makes no provider call on this path, so it costs no AI credits.
+
+Rationale: users who already pay for an AI client can use it on their data. The privacy cost is
+that the user's external client and its model see the data a key may read; it is user-directed,
+opt-in per connection, read-only by default, revocable, and never includes file contents or
+credentials. Deletes, bulk edits and record-domain writes are not reachable in v1.
+Owner addition: a key may be given a direct-write scope (no per-change approval) for users whose AI
+app has its own safeguards; it needs an explicit acknowledgement, is never the default, and keeps
+the same allow-list and plan limits.
+
+## BD-015: Projects Are Free-Form; Sheets Start Blank (SCHOLARDOCX-0259)
+
+Decision (owner, 2026-11-13): a project is a named container with no degree label, and a new
+sheet is a blank grid with lettered columns the user renames. The application tracker and the
+other layouts remain as optional templates.
+
+Rationale: applicants track far more than applications. A required Bachelors/Masters/PhD label
+and a prebuilt 30-column tracker made every other use awkward. The `projects.degree_type` column
+stays for existing rows (it still selects the application-tracker layout for them) but the UI
+no longer asks for it or shows it.
+
 ## Pending Decisions
 
 - Whether SMTP support ships or Gmail/Outlook compose links stay the only outreach path.

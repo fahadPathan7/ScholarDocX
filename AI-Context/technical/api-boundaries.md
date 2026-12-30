@@ -44,6 +44,10 @@ page host on port 8000 (production uses the same origin), which avoids `localhos
 
 ## Contracts worth knowing
 
+- **Sheet creation** (SCHOLARDOCX-0259): `POST /projects/{id}/sheets` takes `name`, optional `template`
+  (`blank` default, or `application`) and optional `columns` (validated starting columns, which win
+  over `template`). Invalid input is a 422 before any quota is counted. Column logic lives in
+  `backend/app/services/sheet_templates.py`.
 - **Projects**: `GET /projects/{id}/meta` is the default open-project call (page stubs and aggregates
   only, no rows; `include_calendar=false` skips the calendar scan). `GET /project_pages/{id}` returns
   one fully decoded sheet. `/summary` is heavy and only for legacy/AI paths.
@@ -79,6 +83,8 @@ page host on port 8000 (production uses the same origin), which avoids `localhos
 - **Scholarship Hunt and Advisor Atlas** run creation, resume, cancel, and refresh endpoints are gated by
   their role limits plus the credit pre-flight; behaviour is described in the feature files under
   [functional](../functional) and [ai-integrations.md](ai-integrations.md).
+
+- **Connected apps** (SCHOLARDOCX-0258): `/api/connected-apps*` is the session-JWT management API (keys, suggestions); the MCP endpoint itself is `POST /mcp` outside `/api`, access-key authenticated. See [mcp-server.md](mcp-server.md).
 
 ## Delete cascade semantics
 

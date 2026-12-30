@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Modal } from "./Modal";
-import { X, ArrowLeft, Sparkles, Database, MessageSquare, Globe, Layout, Table, Layers, Target, Presentation, Coins, Package, HardDrive, Rows3, Compass, Rocket, Gem, Crown, CheckCircle2, Map, Bot, BookOpen, Library, FileText, WifiOff } from "lucide-react";
+import { X, ArrowLeft, Sparkles, Database, MessageSquare, Globe, Layout, Table, Layers, Target, Presentation, Coins, Package, HardDrive, Rows3, Compass, Rocket, Gem, Crown, CheckCircle2, Map, Bot, BookOpen, Library, FileText, WifiOff, Plug } from "lucide-react";
 import { api } from "../lib/api";
 import { emitUiError } from "../lib/uiError";
 import { useAuth } from "../contexts/AuthContext";
@@ -231,6 +231,7 @@ export function PlanComparisonView({ onBack, onToast, refreshTrigger }: Props) {
     { key: "ai_tokens_per_month", label: "Monthly AI Credits", icon: Coins, format: (v: number) => v === -1 ? "Unlimited" : v >= 1_000_000 ? `${(v / 1_000_000).toFixed(v % 1_000_000 ? 1 : 0)}M` : v >= 1000 ? `${Math.round(v / 1000)}K` : `${v}` },
     { key: "can_purchase_token_packs", label: "Extra AI Credit Packs", icon: Package, boolean: true },
     { key: "can_use_agents", label: "AI Agents Usage", icon: Bot, boolean: true },
+    { key: "can_use_mcp", label: "MCP Connect", icon: Plug, boolean: true },
     { key: "can_use_scholarship_hunt", label: "Scholarship Hunt", icon: Compass, boolean: true },
     { key: "can_use_advisor_atlas", label: "Advisor Atlas", icon: Map, boolean: true },
     { key: "can_use_research_reader", label: "Research Expert", icon: BookOpen, boolean: true },
@@ -366,7 +367,7 @@ export function PlanComparisonView({ onBack, onToast, refreshTrigger }: Props) {
             onCancel={handleCancelRequest}
           />
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 pt-6 px-1">
+          <div className="grid grid-cols-1 gap-5 sm:gap-6 pt-6 px-1 [grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr))]">
 
             {Object.keys(plans)
               .filter(role => ['free_user', 'general_user', 'pro_user', 'max_user'].includes(role))

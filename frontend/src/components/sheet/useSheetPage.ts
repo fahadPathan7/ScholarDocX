@@ -10,10 +10,12 @@ import { useDialog } from "../DialogProvider";
 import { EmailConfig } from "../EmailConfigModal";
 import { SortState, ColumnFilter, SheetView, applyViewState, nextSortDirection } from "./sheetFilters";
 import { useUndoRedo } from "./sheetUndo";
+import { createSheetWriteQueue } from "./sheetWriteQueue";
 import { parseTSV } from "./sheetPaste";
 import { formatCSV } from "./sheetCsv";
 import { useSheetPreferences } from "./useSheetPreferences";
 import { useBulkCellEdits } from "./useBulkCellEdits";
+import { useColumnQuickEdits } from "./useColumnQuickEdits";
 import type { FormatRule } from "./sheetInsights";
 
 export interface UseSheetPageParams {
@@ -180,6 +182,21 @@ export function useSheetPage({
   const contentSignature = (cols: ColumnDef[], rws: Record<string, string>[]) =>
     JSON.stringify({ c: cols, r: rws });
 
+  /* Serialized sheet writes — see sheetWriteQueue.ts for why. */
+  const writeQueueRef = useRef(createSheetWriteQueue<SheetPage>());
+  const pendingWritesRef = { get current() { return writeQueueRef.current.pending; } };
+
+  const patchSheetData = (
+    pageId: string,
+    nextColumns: ColumnDef[],
+    nextRows: Record<string, string>[],
+  ): Promise<SheetPage> =>
+    writeQueueRef.current.run(() =>
+      api.patch<SheetPage>(`/project_pages/${pageId}`, {
+        data: { columns_json: nextColumns, rows_json: nextRows },
+      }),
+    );
+
   useEffect(() => {
     if (!selectedPage) {
       setColumns([]);
@@ -197,6 +214,7 @@ export function useSheetPage({
       // Different sheet: load everything fresh
       loadedPageIdRef.current = selectedPageId;
       lastSyncedRef.current = incoming;
+      writeQueueRef.current.reset();
       setColumns(migratedCols);
       setRows(rawRows);
       resetHistory({ columns: migratedCols, rows: rawRows });
@@ -220,6 +238,10 @@ export function useSheetPage({
 
     // Same sheet refreshed: skip our own persisted echo entirely
     if (incoming === lastSyncedRef.current) return;
+
+    // Not an external change, just a snapshot taken before our latest edit:
+    // a write is still in flight, or the snapshot predates our last write.
+    if (writeQueueRef.current.isStale(selectedPage.updated_at)) return;
 
     // External change (agent action, another tab): sync data, keep the view
     lastSyncedRef.current = incoming;
@@ -298,13 +320,14 @@ export function useSheetPage({
   /*  Persist helpers                                                  */
   /* ---------------------------------------------------------------- */
 
-  const persistPage = async (nextColumns: ColumnDef[], nextRows: Record<string, string>[], silent = false) => {    if (!selectedPageId || isSaving) return;
+  const persistPage = async (nextColumns: ColumnDef[], nextRows: Record<string, string>[], silent = false) => {
+    // No `isSaving` early return: it silently dropped row/column/undo saves
+    // made while another save was in flight. Writes are queued instead.
+    if (!selectedPageId) return;
     setIsSaving(true);
     lastSyncedRef.current = contentSignature(nextColumns, nextRows);
     try {
-      await api.patch(`/project_pages/${selectedPageId}`, {
-        data: { columns_json: nextColumns, rows_json: nextRows }
-      });
+      await patchSheetData(selectedPageId, nextColumns, nextRows);
       if (!silent) {
         onToast?.("Saved.");
       }
@@ -313,7 +336,7 @@ export function useSheetPage({
       if (!silent) onToast?.("Save failed. Please try again.");
       console.error("Save error:", error);
     } finally {
-      setIsSaving(false);
+      setIsSaving(pendingWritesRef.current > 0);
     }
   };
 
@@ -331,7 +354,7 @@ export function useSheetPage({
       console.error(error);
       onToast?.("Failed to save email config.");
     } finally {
-      setIsSaving(false);
+      setIsSaving(pendingWritesRef.current > 0);
     }
   };
 
@@ -622,8 +645,12 @@ export function useSheetPage({
     const nextRows = [...rows, {}];
     setRows(nextRows);
     record({ columns, rows: nextRows });
-    await notify("record_create", { project_id: String(selectedProjectId) });
-    await persistPage(columns, nextRows, true);
+    // Not awaited: the row is already on screen, and the caller opens an
+    // editor in it. Waiting on two round trips made "click an empty row,
+    // start typing" lag. persistPage reports its own failures, and the write
+    // queue keeps this save ahead of the cell edit that follows.
+    void Promise.resolve(notify("record_create", { project_id: String(selectedProjectId) })).catch(() => {});
+    void persistPage(columns, nextRows, true);
     return nextRows.length - 1;
   };
 
@@ -649,9 +676,7 @@ export function useSheetPage({
     setIsSaving(true);
     lastSyncedRef.current = contentSignature(columns, nextRows);
     try {
-      await api.patch(`/project_pages/${selectedPageId}`, {
-        data: { columns_json: columns, rows_json: nextRows }
-      });
+      await patchSheetData(selectedPageId, columns, nextRows);
       record({ columns, rows: nextRows });
       onToast?.("Cell saved.");
       await refreshMeta();
@@ -661,7 +686,7 @@ export function useSheetPage({
       onToast?.("Cell save failed. Please try again.");
       throw error;
     } finally {
-      setIsSaving(false);
+      setIsSaving(pendingWritesRef.current > 0);
     }
   };
 
@@ -679,9 +704,7 @@ export function useSheetPage({
     setIsSaving(true);
     lastSyncedRef.current = contentSignature(columns, nextRows);
     try {
-      await api.patch(`/project_pages/${selectedPageId}`, {
-        data: { columns_json: columns, rows_json: nextRows }
-      });
+      await patchSheetData(selectedPageId, columns, nextRows);
       record({ columns, rows: nextRows });
     } catch (error) {
       setRows(rows);
@@ -689,7 +712,7 @@ export function useSheetPage({
       onToast?.("Style change failed. Please try again.");
       throw error;
     } finally {
-      setIsSaving(false);
+      setIsSaving(pendingWritesRef.current > 0);
     }
   };
 
@@ -704,9 +727,7 @@ export function useSheetPage({
     setIsSaving(true);
     lastSyncedRef.current = contentSignature(columns, nextRows);
     try {
-      await api.patch(`/project_pages/${selectedPageId}`, {
-        data: { columns_json: columns, rows_json: nextRows }
-      });
+      await patchSheetData(selectedPageId, columns, nextRows);
       record({ columns, rows: nextRows });
     } catch (error) {
       setRows(rows);
@@ -714,7 +735,7 @@ export function useSheetPage({
       onToast?.("Clear formatting failed. Please try again.");
       throw error;
     } finally {
-      setIsSaving(false);
+      setIsSaving(pendingWritesRef.current > 0);
     }
   };
 
@@ -729,9 +750,7 @@ export function useSheetPage({
     setIsSaving(true);
     lastSyncedRef.current = contentSignature(columns, nextRows);
     try {
-      await api.patch(`/project_pages/${selectedPageId}`, {
-        data: { columns_json: columns, rows_json: nextRows }
-      });
+      await patchSheetData(selectedPageId, columns, nextRows);
       record({ columns, rows: nextRows });
     } catch (error) {
       setRows(rows);
@@ -739,7 +758,7 @@ export function useSheetPage({
       onToast?.("Style change failed. Please try again.");
       throw error;
     } finally {
-      setIsSaving(false);
+      setIsSaving(pendingWritesRef.current > 0);
     }
   };
 
@@ -758,9 +777,7 @@ export function useSheetPage({
     setIsSaving(true);
     lastSyncedRef.current = contentSignature(columns, nextRows);
     try {
-      await api.patch(`/project_pages/${selectedPageId}`, {
-        data: { columns_json: columns, rows_json: nextRows }
-      });
+      await patchSheetData(selectedPageId, columns, nextRows);
       record({ columns, rows: nextRows });
     } catch (error) {
       setRows(rows);
@@ -768,7 +785,7 @@ export function useSheetPage({
       onToast?.("Style change failed. Please try again.");
       throw error;
     } finally {
-      setIsSaving(false);
+      setIsSaving(pendingWritesRef.current > 0);
     }
   };
 
@@ -783,9 +800,7 @@ export function useSheetPage({
     setIsSaving(true);
     lastSyncedRef.current = contentSignature(columns, nextRows);
     try {
-      await api.patch(`/project_pages/${selectedPageId}`, {
-        data: { columns_json: columns, rows_json: nextRows }
-      });
+      await patchSheetData(selectedPageId, columns, nextRows);
       record({ columns, rows: nextRows });
     } catch (error) {
       setRows(rows);
@@ -793,7 +808,7 @@ export function useSheetPage({
       onToast?.("Clear formatting failed. Please try again.");
       throw error;
     } finally {
-      setIsSaving(false);
+      setIsSaving(pendingWritesRef.current > 0);
     }
   };
 
@@ -812,9 +827,7 @@ export function useSheetPage({
     setIsSaving(true);
     lastSyncedRef.current = contentSignature(columns, nextRows);
     try {
-      await api.patch(`/project_pages/${selectedPageId}`, {
-        data: { columns_json: columns, rows_json: nextRows }
-      });
+      await patchSheetData(selectedPageId, columns, nextRows);
       record({ columns, rows: nextRows });
     } catch (error) {
       setRows(rows);
@@ -822,7 +835,7 @@ export function useSheetPage({
       onToast?.("Clear formatting failed. Please try again.");
       throw error;
     } finally {
-      setIsSaving(false);
+      setIsSaving(pendingWritesRef.current > 0);
     }
   };
 
@@ -840,9 +853,7 @@ export function useSheetPage({
     setIsSaving(true);
     lastSyncedRef.current = contentSignature(columns, nextRows);
     try {
-      await api.patch(`/project_pages/${selectedPageId}`, {
-        data: { columns_json: columns, rows_json: nextRows }
-      });
+      await patchSheetData(selectedPageId, columns, nextRows);
       record({ columns, rows: nextRows });
     } catch (error) {
       setRows(rows);
@@ -850,7 +861,7 @@ export function useSheetPage({
       onToast?.("Row style change failed. Please try again.");
       throw error;
     } finally {
-      setIsSaving(false);
+      setIsSaving(pendingWritesRef.current > 0);
     }
   };
 
@@ -1039,6 +1050,14 @@ export function useSheetPage({
     setRows, record, persistPage, onToast, showConfirm,
   });
 
+  // Header-level column edits: rename in place, add a letter, retype, delete.
+  const columnQuickEdits = useColumnQuickEdits({
+    columns, rows, selectedPageId,
+    setColumns, setRows, record, persistPage, onToast, showConfirm,
+    sortState, setSortState, filters, setFilters, groupBy, setGroupBy,
+    focusedCell, setFocusedCell,
+  });
+
   const bulkDuplicate = async () => {
     if (selectedRows.size === 0) return;
     if (!(await ensureRowCapacity(selectedRows.size))) return;
@@ -1117,6 +1136,9 @@ export function useSheetPage({
     // Presentation preferences (localStorage, per person)
     ...preferences,
     formatRules, setFormatRules,
+
+    // Direct column edits from the grid header (one undo step each)
+    ...columnQuickEdits,
 
     // Bulk cell edits (one undo step each)
     fillDownSelection,

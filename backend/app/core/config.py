@@ -53,7 +53,13 @@ class Settings:
         )
 
         self.glm_base_url = os.getenv("GLM_BASE_URL", "https://api.z.ai/api/coding/paas/v4/chat/completions")
-        self.advisor_atlas_glm_model = os.getenv("ADVISOR_ATLAS_GLM_MODEL", "GLM-5.2")
+        # SCHOLARDOCX-0260: provider-agnostic Advisor Atlas model setting.
+        # ADVISOR_ATLAS_MODEL accepts "provider:model" or a bare model name
+        # (e.g. "gemini:gemini-2.5-flash", "groq:llama-3.3-70b-versatile",
+        # "GLM-5.3"). Falls back to legacy ADVISOR_ATLAS_GLM_MODEL for
+        # backward compatibility with existing deployments.
+        self.advisor_atlas_glm_model = os.getenv("ADVISOR_ATLAS_GLM_MODEL", "GLM-5.3")
+        self.advisor_atlas_model = os.getenv("ADVISOR_ATLAS_MODEL", "").strip() or self.advisor_atlas_glm_model
         self.advisor_atlas_vision_model = os.getenv("ADVISOR_ATLAS_VISION_MODEL", "GLM-4.6V")
         self.gemini_base_url = os.getenv("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta")
         self.groq_base_url = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1/chat/completions")

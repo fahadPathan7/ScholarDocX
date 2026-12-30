@@ -780,12 +780,18 @@ async def test_advisor_vision_does_not_set_fixed_output_token_limit(monkeypatch)
 
     result = await analyze_visual_source(
         FakeAiService(),  # type: ignore
-        {"url": "https://example.edu/recruiting.png"},
+        {
+            "url": "https://example.edu/recruiting.png",
+            "data_url": "data:image/png;base64,iVBORw0KGgo=",
+        },
         "Ada Scholar",
     )
 
     assert result is not None
     assert "max_tokens" not in captured_payload
+    # SCHOLARDOCX-0251: the provider receives the validated bytes, never the URL.
+    image_part = captured_payload["messages"][0]["content"][0]
+    assert image_part["image_url"]["url"] == "data:image/png;base64,iVBORw0KGgo="
 
 
 def test_repository_persists_dossier_publications_and_save(tmp_path):
@@ -929,7 +935,7 @@ async def test_service_completes_persisted_run_with_deterministic_fallback(tmp_p
     assert completed["candidates"][0]["intelligence"]["matching_method"] != "not_requested"
     assert completed["candidates"][0]["intelligence"]["is_research_match"] is True
     assert completed["candidates"][0]["intelligence"]["research_metrics"]["sources_inspected"] >= 1
-    assert completed["candidates"][0]["intelligence"]["research_metrics"]["token_measurement"] == "estimated"
+    assert completed["candidates"][0]["intelligence"]["research_metrics"]["credits_used"] >= 0
     assert completed["action_center"]["matching_open"][0]["name"] == "Ada Scholar"
 
 

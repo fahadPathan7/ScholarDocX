@@ -135,9 +135,9 @@ async def create_run(
             ),
         )
 
-    from app.api.routes import verify_model_permission
-    verify_model_permission(None, user, store.db, settings)
-
+    # Scholarship Hunt uses internal abstracted models; access is governed
+    # strictly by the `can_use_scholarship_hunt` role gate and credit balance
+    # above, not per-provider chat model restrictions.
     run = service.repository.create_run(str(user["id"]), payload.model_dump())
     run["cost_estimate"] = {
         "max_sources": MAX_RAW_HITS_PER_RUN,

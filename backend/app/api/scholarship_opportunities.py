@@ -18,7 +18,7 @@ from app.services.scholarship_catalog import (
     normalize_url,
 )
 from app.services.scholarship_extraction import scholarship_extraction_service
-from app.api.routes import Payload, verify_model_permission
+from app.api.routes import Payload
 
 router = APIRouter()
 
@@ -176,7 +176,6 @@ async def analyze_scholarship_opportunity(
         )
     _require_scholarship_analyze(user, store)
     settings = get_settings()
-    verify_model_permission(None, user, store.db, settings)
     ai_tokens.ensure_can_spend(user, store.db)
 
     ai_service = AiService(settings)

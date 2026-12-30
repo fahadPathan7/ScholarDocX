@@ -87,6 +87,7 @@ class ScholarshipExtractionService:
             prompt,
             override_system_prompt=EXTRACTION_SYSTEM_PROMPT,
             request_label="Scholarship Hunt · Opportunity Extraction",
+            enforce_model_active=False,
         )
         if response.get("mode") not in {"local-fallback", "provider-error"}:
             parsed = extract_json_object(response.get("answer", "") or "")

@@ -135,7 +135,6 @@ async def test_analyze_charges_tokens_exactly_once_and_creates_opportunity(tmp_p
         return _fake_extraction_result()
 
     monkeypatch.setattr(opp_api.scholarship_extraction_service, "extract", fake_extract)
-    monkeypatch.setattr(opp_api, "verify_model_permission", lambda *a, **k: None)
     monkeypatch.setattr(
         opp_api.ai_tokens,
         "ensure_can_spend",
@@ -179,7 +178,6 @@ async def test_analyze_upserts_instead_of_duplicating_on_same_url(tmp_path, monk
         return _fake_extraction_result()
 
     monkeypatch.setattr(opp_api.scholarship_extraction_service, "extract", fake_extract)
-    monkeypatch.setattr(opp_api, "verify_model_permission", lambda *a, **k: None)
     monkeypatch.setattr(
         opp_api.ai_tokens, "ensure_can_spend", lambda user, session, min_tokens=1: True
     )
@@ -214,7 +212,6 @@ async def test_analyze_never_fabricates_missing_fields(tmp_path, monkeypatch):
         )
 
     monkeypatch.setattr(opp_api.scholarship_extraction_service, "extract", fake_extract)
-    monkeypatch.setattr(opp_api, "verify_model_permission", lambda *a, **k: None)
     monkeypatch.setattr(
         opp_api.ai_tokens, "ensure_can_spend", lambda user, session, min_tokens=1: True
     )
@@ -272,7 +269,6 @@ async def test_update_and_delete_opportunity(tmp_path, monkeypatch):
         return _fake_extraction_result()
 
     monkeypatch.setattr(opp_api.scholarship_extraction_service, "extract", fake_extract)
-    monkeypatch.setattr(opp_api, "verify_model_permission", lambda *a, **k: None)
     monkeypatch.setattr(
         opp_api.ai_tokens, "ensure_can_spend", lambda user, session, min_tokens=1: True
     )
@@ -401,7 +397,6 @@ async def test_analyze_endpoint_returns_409_when_library_full(tmp_path, monkeypa
         return _fake_extraction_result(canonical_name="Overflow Scholarship")
 
     monkeypatch.setattr(opp_api.scholarship_extraction_service, "extract", fake_extract)
-    monkeypatch.setattr(opp_api, "verify_model_permission", lambda *a, **k: None)
     monkeypatch.setattr(
         opp_api.ai_tokens, "ensure_can_spend", lambda user, session, min_tokens=1: True
     )
@@ -432,7 +427,6 @@ async def test_update_accepts_last_deadline_notified_at_for_radar_dedupe(tmp_pat
         return _fake_extraction_result()
 
     monkeypatch.setattr(opp_api.scholarship_extraction_service, "extract", fake_extract)
-    monkeypatch.setattr(opp_api, "verify_model_permission", lambda *a, **k: None)
     monkeypatch.setattr(
         opp_api.ai_tokens, "ensure_can_spend", lambda user, session, min_tokens=1: True
     )
